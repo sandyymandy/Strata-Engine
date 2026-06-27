@@ -1,0 +1,35 @@
+// Root build.gradle — shared configuration for all subprojects
+group = 'dev.strata'
+version = '0.1.0-alpha'
+
+subprojects {
+    apply plugin: 'java'
+
+    // Java Toolchain — target Java 25 to match the installed JVM
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(25)
+        }
+    }
+
+    repositories {
+        mavenCentral()
+        // SpongePowered repo for Mixin
+        maven { url 'https://repo.spongepowered.org/repository/maven-public/' }
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        // Required for Mixin annotation processing
+        options.compilerArgs += ['-parameters']
+    }
+
+    // Produce a sources jar for every subproject
+    java {
+        withSourcesJar()
+    }
+
+    test {
+        useJUnitPlatform()
+    }
+}
