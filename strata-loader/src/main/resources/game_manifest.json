@@ -1,6 +1,7 @@
 {
-  "_comment": "Place this file next to your strata-loader.jar (or pass --manifest <path>).",
-  "game_name": "My Strata Game",
+  "_comment": "Place this file inside a game subdirectory under <instance>/games/<game_id>/",
+  "game_id":        "my_strata_game",
+  "game_name":      "My Strata Game",
   "engine_version": "0.1.0-alpha",
   "required_plugins": [
     "strata-base"

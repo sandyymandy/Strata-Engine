@@ -10,6 +10,7 @@
   "mixins": [
     "my_plugin.mixins.json"
   ],
+  "embedded_addon": "assets/",
   "entrypoints": {
     "pre_launch":     [],
     "initialization": [ "com.example.myplugin.MyPluginInit" ]

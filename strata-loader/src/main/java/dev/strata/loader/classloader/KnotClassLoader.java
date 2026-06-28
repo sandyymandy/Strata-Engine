@@ -1,6 +1,10 @@
+//==============================
+// KnotClassLoader
+//==============================
 package dev.strata.loader.classloader;
 
 import dev.strata.loader.StrataBootException;
+import dev.strata.loader.plugin.PluginContainer;
 import dev.strata.loader.util.StrataLogger;
 import org.apache.logging.log4j.Logger;
 
@@ -8,102 +12,128 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
-/**
- * The <em>Knot</em> — a custom {@link URLClassLoader} that isolates engine
- * and plugin classes from the host JVM's class space.
+/*
+ * The Knot — a custom URLClassLoader that isolates engine and plugin classes
+ * from the host JVM's class space.
  *
- * <p>This allows the Mixin transformer chain to intercept every class load
- * request before the JVM finalises the class definition.  The approach mirrors
- * Fabric Loader's {@code KnotClassLoader}.
+ * This allows the Mixin transformer chain to intercept every class load
+ * request before the JVM finalises the class definition, mirroring the
+ * approach used by Fabric Loader's KnotClassLoader.
  *
- * <p>The delegation model is:
- * <ol>
- *   <li>Bootstrap (JVM built-ins) — always checked first.</li>
- *   <li>Knot's own URLs (plugin JARs) — checked second.</li>
- *   <li>Parent (system / application class path) — fallback.</li>
- * </ol>
+ * Delegation model:
+ *   1. Bootstrap (JVM built-ins)      — always checked first.
+ *   2. Knot's own URLs (plugin JARs)  — checked second.
+ *   3. Parent (system / app classpath) — fallback.
  *
- * <p><b>No game logic belongs here.</b>  This class is purely about class
- * loading mechanics.
+ * No game logic belongs here. This class is purely a class loading mechanism.
  */
 public final class KnotClassLoader extends URLClassLoader {
 
     private static final Logger LOG = StrataLogger.get(KnotClassLoader.class);
 
+    /* Track every PluginContainer added so BootstrapEngine can retrieve them in Phase 2. */
+    private final List<PluginContainer> loadedPlugins = new ArrayList<>();
+
     static {
-        // Register with ClassLoader so parallel loading is supported
         ClassLoader.registerAsParallelCapable();
     }
 
     public KnotClassLoader(ClassLoader parent) {
         super(new URL[0], parent);
-        LOG.debug("[Knot] KnotClassLoader initialised with parent: {}", parent.getClass().getName());
+        LOG.debug("[KnotClassLoader] - Initialised - Parent: {}", parent.getClass().getName());
     }
 
-    /**
-     * Adds a plugin JAR to this loader's URL search path.
-     *
-     * @param jarPath the {@link Path} to the JAR file.
-     * @throws StrataBootException if the path does not exist or is not readable.
+    //==============================
+    // JAR Management
+    //==============================
+
+    /*
+     * Adds a plugin JAR to this loader's URL search path and records the
+     * associated PluginContainer for later retrieval.
      */
     public void addJar(Path jarPath) {
-        if (jarPath == null || !Files.exists(jarPath)) {
-            throw new StrataBootException("Plugin JAR not found: " + jarPath);
-        }
-        if (!Files.isReadable(jarPath)) {
-            throw new StrataBootException("Plugin JAR is not readable: " + jarPath);
-        }
+        validateJar(jarPath);
         try {
-            URL url = jarPath.toUri().toURL();
-            addURL(url);
-            LOG.debug("[Knot] Added JAR to class path: {}", url);
+            addURL(jarPath.toUri().toURL());
+            LOG.debug("[KnotClassLoader] - AddedJar - {}", jarPath.toAbsolutePath());
         } catch (Exception e) {
-            throw new StrataBootException("Failed to add JAR to KnotClassLoader: " + jarPath, e);
+            throw new StrataBootException(
+                "[KnotClassLoader] - Fatal - Failed to add JAR to classpath: " + jarPath, e);
         }
     }
 
-    /**
+    /* Overload that also records the plugin container. */
+    public void addJar(PluginContainer plugin) {
+        addJar(plugin.jarPath());
+        loadedPlugins.add(plugin);
+    }
+
+    /* Returns an unmodifiable view of all plugin containers added to this loader. */
+    public List<PluginContainer> loadedPlugins() {
+        return Collections.unmodifiableList(loadedPlugins);
+    }
+
+    //==============================
+    // Class Loading
+    //==============================
+
+    /*
      * Overrides the standard load sequence to give plugin classes priority
-     * over the application class path, enabling Mixin transformers to
-     * intercept them before any other code sees the class bytes.
+     * over the application classpath, enabling Mixin transformers to intercept
+     * them before any other code sees the class bytes.
      */
     @Override
     protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
         synchronized (getClassLoadingLock(name)) {
-            // 1. Already loaded?
-            Class<?> c = findLoadedClass(name);
-            if (c != null) {
-                if (resolve) resolveClass(c);
-                return c;
+            Class<?> cached = findLoadedClass(name);
+            if (cached != null) {
+                if (resolve) resolveClass(cached);
+                return cached;
             }
 
-            // 2. Bootstrap classes (java.*, javax.*, sun.*) must always
-            //    come from the bootstrap loader.
+            /* Bootstrap classes must always come from the bootstrap loader */
             if (isBootstrapClass(name)) {
                 return super.loadClass(name, resolve);
             }
 
-            // 3. Try to find in our own URLs (plugin JARs).
-            //    The Mixin transformer chain is hooked via the MixinEngine
-            //    initialised before any of these JARs are accessed.
+            /* Try plugin JARs first (Mixin transformer chain intercepts here) */
             try {
-                c = findClass(name);
-                if (resolve) resolveClass(c);
-                LOG.trace("[Knot] Loaded '{}' from plugin JARs.", name);
-                return c;
+                Class<?> found = findClass(name);
+                if (resolve) resolveClass(found);
+                LOG.trace("[KnotClassLoader] - Loaded - '{}' from plugin JARs.", name);
+                return found;
             } catch (ClassNotFoundException ignored) {
-                // Fall through to parent
+                /* Fall through to parent */
             }
 
-            // 4. Delegate to parent (system class path — API, Log4j, etc.)
             return super.loadClass(name, resolve);
         }
     }
 
-    // -------------------------------------------------------------------------
+    //==============================
+    // Helpers
+    //==============================
+
+    private static void validateJar(Path jarPath) {
+        if (jarPath == null || !Files.exists(jarPath)) {
+            throw new StrataBootException(
+                "[KnotClassLoader] - Fatal - Plugin JAR not found: " + jarPath);
+        }
+        if (!Files.isReadable(jarPath)) {
+            throw new StrataBootException(
+                "[KnotClassLoader] - Fatal - Plugin JAR is not readable: " + jarPath);
+        }
+    }
 
     private static boolean isBootstrapClass(String name) {
-        return name.startsWith("java.") || name.startsWith("javax.") || name.startsWith("sun.") || name.startsWith("com.sun.") || name.startsWith("jdk.");
+        return name.startsWith("java.")
+            || name.startsWith("javax.")
+            || name.startsWith("sun.")
+            || name.startsWith("com.sun.")
+            || name.startsWith("jdk.");
     }
 }

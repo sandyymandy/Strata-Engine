@@ -1,3 +1,6 @@
+//==============================
+// PluginContainer
+//==============================
 package dev.strata.loader.plugin;
 
 import dev.strata.loader.StrataBootException;
@@ -8,90 +11,90 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Consumer;
 
-/**
- * Combines a plugin's parsed {@link PluginMeta} with the on-disk {@link Path}
- * of its JAR and provides a typed helper for invoking entrypoints.
+/*
+ * Combines a plugin's parsed PluginMeta with the on-disk Path of its JAR
+ * and provides a typed helper for invoking entrypoints reflectively.
  */
 public final class PluginContainer {
 
     private static final Logger LOG = StrataLogger.get(PluginContainer.class);
 
     private final PluginMeta meta;
-    private final Path jarPath;
+    private final Path       jarPath;
 
     public PluginContainer(PluginMeta meta, Path jarPath) {
-        this.meta = meta;
+        this.meta    = meta;
         this.jarPath = jarPath;
     }
 
-    public PluginMeta meta() {
-        return meta;
-    }
+    //==============================
+    // Accessors
+    //==============================
 
-    public Path jarPath() {
-        return jarPath;
-    }
+    public PluginMeta meta()    { return meta; }
+    public Path       jarPath() { return jarPath; }
 
-    /**
-     * Instantiates and invokes every entrypoint of type {@code T} declared
-     * for the given lifecycle stage.
+    //==============================
+    // Entrypoint Invocation
+    //==============================
+
+    /*
+     * Instantiates and invokes every entrypoint of type T declared for the
+     * lifecycle stage that corresponds to entrypointType's simple name.
      *
-     * <p>The stage key is derived from the simple name of {@code entrypointType}
-     * converted to snake_case (e.g. {@code PreLaunchEntrypoint} →
-     * {@code "pre_launch"}).  Plugins must use the same key in their JSON.
+     * Stage key derivation: PreLaunchEntrypoint -> "pre_launch"
      *
      * @param <T>            the entrypoint interface.
      * @param entrypointType the interface class.
-     * @param loader         the class loader to use for reflective instantiation.
+     * @param loader         the class loader used for reflective instantiation.
      * @param invoker        a consumer that calls the appropriate lifecycle method.
      */
     public <T> void invokeEntrypoints(
-            Class<T> entrypointType,
+            Class<T>    entrypointType,
             ClassLoader loader,
             Consumer<T> invoker
     ) {
-        String stage = toStageKey(entrypointType.getSimpleName());
+        String       stage      = toStageKey(entrypointType.getSimpleName());
         List<String> classNames = meta.entrypoints().getOrDefault(stage, List.of());
 
         if (classNames.isEmpty()) {
-            LOG.debug("[Plugin] '{}' has no entrypoints for stage '{}'.", meta.id(), stage);
+            LOG.debug("[PluginContainer] - NoEntrypoints - Plugin '{}', stage '{}'.",
+                meta.id(), stage);
             return;
         }
 
         for (String className : classNames) {
-            LOG.info("[Plugin] Invoking entrypoint '{}' ({}) for plugin '{}'.",
-                    className, stage, meta.id());
+            LOG.info("[PluginContainer] - Invoking - '{}' ({}) for plugin '{}'.",
+                className, stage, meta.id());
             try {
                 @SuppressWarnings("unchecked")
                 Class<? extends T> cls =
-                        (Class<? extends T>) Class.forName(className, true, loader);
+                    (Class<? extends T>) Class.forName(className, true, loader);
                 T instance = cls.getDeclaredConstructor().newInstance();
                 invoker.accept(instance);
             } catch (ClassNotFoundException e) {
                 throw new StrataBootException(
-                        "Entrypoint class not found: '" + className
-                                + "' (plugin: " + meta.id() + ")", e);
+                    "[PluginContainer] - Fatal - Entrypoint class not found: '"
+                    + className + "' (plugin: " + meta.id() + ")", e);
             } catch (Exception e) {
                 throw new StrataBootException(
-                        "Failed to invoke entrypoint '" + className
-                                + "' (plugin: " + meta.id() + ")", e);
+                    "[PluginContainer] - Fatal - Failed to invoke entrypoint '"
+                    + className + "' (plugin: " + meta.id() + ")", e);
             }
         }
     }
 
-    // -------------------------------------------------------------------------
+    //==============================
+    // Helpers
+    //==============================
 
-    /**
-     * Converts a simple class name like {@code PreLaunchEntrypoint} to its
-     * JSON stage key {@code "pre_launch"}.
-     */
+    /* Converts "PreLaunchEntrypoint" -> "pre_launch". */
     static String toStageKey(String simpleName) {
-        // Strip "Entrypoint" suffix, insert underscores before capitals
         String stripped = simpleName.replace("Entrypoint", "");
         return stripped
-                .replaceAll("([A-Z])", "_$1")
-                .toLowerCase()
-                .replaceFirst("^_", "");
+            .replaceAll("([A-Z])", "_$1")
+            .toLowerCase()
+            .replaceFirst("^_", "");
     }
 
     @Override
