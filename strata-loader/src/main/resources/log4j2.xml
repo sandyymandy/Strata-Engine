@@ -48,8 +48,8 @@
             <AppenderRef ref="Console"/>
         </Logger>
 
-        <!-- StrataEngine root — DEBUG in dev, set to INFO for production -->
-        <Logger name="dev.strata" level="DEBUG" additivity="false">
+        <!-- StrataEngine root — DEBUG in engine, set to INFO for production -->
+        <Logger name="engine.strata" level="DEBUG" additivity="false">
             <AppenderRef ref="Console"/>
             <AppenderRef ref="RollingFile"/>
         </Logger>

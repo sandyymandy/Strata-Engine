@@ -1,0 +1,57 @@
+// strata-loader/build.gradle
+// The Loader is the runnable entry point. It depends on strata-api and
+// bundles all runtime dependencies into a fat jar.
+plugins {
+    id 'java'
+    id 'application'
+}
+
+dependencies {
+    // Loader implements the API
+    implementation project(':strata-core')
+
+    // SpongePowered Mixin — the bytecode transformer framework
+    implementation 'org.spongepowered:mixin:0.8.5'
+
+    // Log4j2 full runtime (API already pulled in via strata-api)
+    implementation 'org.apache.logging.log4j:log4j-core:2.22.1'
+    implementation 'org.apache.logging.log4j:log4j-slf4j2-impl:2.22.1'
+
+    // Gson (transitive from api, but explicit for clarity)
+    implementation 'com.google.code.gson:gson:2.10.1'
+
+    // JUnit 5
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+}
+
+application {
+    mainClass = 'engine.strata.loader.StrataMain'
+    // Pass Mixin agent and open reflective access required by ASM
+    applicationDefaultJvmArgs = [
+        '-Dmixin.debug.verbose=true',
+        '-Dmixin.debug.export=true',
+        '--add-opens=java.base/java.lang=ALL-UNNAMED',
+        '--add-opens=java.base/java.lang.reflect=ALL-UNNAMED',
+        '--add-opens=java.base/java.net=ALL-UNNAMED',
+        '--add-opens=java.base/sun.security.util=ALL-UNNAMED'
+    ]
+}
+
+// Fat (shadow-style) jar without the shadow plugin — manual approach so
+// we keep the project dependency-free from extra plugins.
+jar {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    manifest {
+        attributes(
+            'Main-Class':             'engine.strata.loader.StrataMain',
+            'Implementation-Title':   'StrataLoader',
+            'Implementation-Version': project.version,
+            // Mixin requires the tweaker to be on the class path manifest
+            'MixinConfigs':           ''   // populated by individual plugins at runtime
+        )
+    }
+    // Bundle every runtime dependency into the fat jar
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    }
+}

@@ -4,30 +4,37 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="init">
+    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="Improved comments and added javadoc support">
+      <change afterPath="$PROJECT_DIR$/strata-loader/build.gradle" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/entrypoint/InitializationEntrypoint.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/entrypoint/InitializationEntrypoint.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/entrypoint/PluginEntrypoint.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/entrypoint/PluginEntrypoint.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/entrypoint/PreLaunchEntrypoint.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/entrypoint/PreLaunchEntrypoint.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/event/Event.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/event/Event.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/event/EventFactory.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/event/EventFactory.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/registry/Registry.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/registry/Registry.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/strata.plugin.json.template" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/strata.plugin.json.template" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/BootstrapEngine.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/BootstrapEngine.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/BuildInfo.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/BuildInfo.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/StrataBootException.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/StrataBootException.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/StrataMain.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/StrataMain.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/classloader/KnotClassLoader.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/classloader/KnotClassLoader.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/mixin/MixinEngine.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/mixin/MixinEngine.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/plugin/GameManifest.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/plugin/GameManifest.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/plugin/PluginContainer.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/plugin/PluginContainer.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/plugin/PluginGraph.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/plugin/PluginGraph.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/plugin/PluginMeta.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/plugin/PluginMeta.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/plugin/PluginScanner.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/plugin/PluginScanner.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/registry/RegistryManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/registry/RegistryManager.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/registry/SimpleRegistry.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/registry/SimpleRegistry.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/util/StrataLogger.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/util/StrataLogger.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/resources/game_manifest.json" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/resources/game_manifest.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/build.gradle" beforeDir="false" afterPath="$PROJECT_DIR$/build.gradle" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/entrypoint/InitializationEntrypoint.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/api/entrypoint/InitializationEntrypoint.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/entrypoint/PluginEntrypoint.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/api/entrypoint/PluginEntrypoint.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/entrypoint/PreLaunchEntrypoint.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/api/entrypoint/PreLaunchEntrypoint.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/event/Event.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/api/event/Event.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/event/EventFactory.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/api/event/EventFactory.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/registry/Identifier.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/api/registry/Identifier.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/registry/InvalidIdentifierException.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/api/registry/InvalidIdentifierException.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/registry/Registry.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/api/registry/Registry.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/dev/strata/core/registry/ResourceLocation.java" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/BootstrapEngine.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/BootstrapEngine.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/BuildInfo.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/BuildInfo.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/StrataBootException.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/StrataBootException.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/StrataMain.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/StrataMain.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/addon/EmbeddedAddonExtractor.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/addon/EmbeddedAddonExtractor.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/classloader/KnotClassLoader.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/classloader/KnotClassLoader.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/instance/GameSelector.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/instance/GameSelector.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/instance/InstanceDirectory.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/instance/InstanceDirectory.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/mixin/MixinEngine.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/mixin/MixinEngine.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/plugin/GameManifest.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/GameManifest.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/plugin/PluginContainer.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/PluginContainer.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/plugin/PluginGraph.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/PluginGraph.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/plugin/PluginMeta.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/PluginMeta.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/plugin/PluginScanner.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/PluginScanner.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/registry/RegistryManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/registry/RegistryManager.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/registry/SimpleRegistry.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/registry/SimpleRegistry.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/dev/strata/loader/util/StrataLogger.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/util/StrataLogger.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/resources/log4j2.xml" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/resources/log4j2.xml" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -66,7 +73,9 @@
   "keyToString": {
     "Gradle.C:/Users/Sandyy/Documents/Idea Projects/Strata-Engine/build.gradle.executor": "Run",
     "Gradle.Download Sources.executor": "Run",
+    "Gradle.Load Gradle Dependencies.executor": "Run",
     "Gradle.Strata-Engine [:strata-loader:dev.strata.loader.StrataMain.main()].executor": "Run",
+    "Gradle.Strata-Engine [:strata-loader:engine.strata.loader.StrataMain.main()].executor": "Run",
     "Gradle.Strata-Engine.executor": "Run",
     "ModuleVcsDetector.initialDetectionPerformed": "true",
     "RunOnceActivity.ShowReadmeOnStart": "true",
@@ -107,7 +116,39 @@
       <option name="project" value="LOCAL" />
       <updated>1782572276265</updated>
     </task>
-    <option name="localTasksCounter" value="2" />
+    <task id="LOCAL-00002" summary="update">
+      <option name="closed" value="true" />
+      <created>1782625263095</created>
+      <option name="number" value="00002" />
+      <option name="presentableId" value="LOCAL-00002" />
+      <option name="project" value="LOCAL" />
+      <updated>1782625263095</updated>
+    </task>
+    <task id="LOCAL-00003" summary="Added an Identifier">
+      <option name="closed" value="true" />
+      <created>1782625289930</created>
+      <option name="number" value="00003" />
+      <option name="presentableId" value="LOCAL-00003" />
+      <option name="project" value="LOCAL" />
+      <updated>1782625289930</updated>
+    </task>
+    <task id="LOCAL-00004" summary="Commited files I forgot to">
+      <option name="closed" value="true" />
+      <created>1782625340191</created>
+      <option name="number" value="00004" />
+      <option name="presentableId" value="LOCAL-00004" />
+      <option name="project" value="LOCAL" />
+      <updated>1782625340191</updated>
+    </task>
+    <task id="LOCAL-00005" summary="Improved comments and added javadoc support">
+      <option name="closed" value="true" />
+      <created>1782625795339</created>
+      <option name="number" value="00005" />
+      <option name="presentableId" value="LOCAL-00005" />
+      <option name="project" value="LOCAL" />
+      <updated>1782625795339</updated>
+    </task>
+    <option name="localTasksCounter" value="6" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -123,6 +164,10 @@
   </component>
   <component name="VcsManagerConfiguration">
     <MESSAGE value="init" />
-    <option name="LAST_COMMIT_MESSAGE" value="init" />
+    <MESSAGE value="update" />
+    <MESSAGE value="Added an Identifier" />
+    <MESSAGE value="Commited files I forgot to" />
+    <MESSAGE value="Improved comments and added javadoc support" />
+    <option name="LAST_COMMIT_MESSAGE" value="Improved comments and added javadoc support" />
   </component>
 </project>

@@ -1,5 +1,5 @@
 // Root build.gradle — shared configuration for all subprojects
-group = 'dev.strata'
+group = 'engine.strata'
 version = '0.1.0-alpha'
 
 subprojects {
