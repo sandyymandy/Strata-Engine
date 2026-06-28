@@ -1,6 +1,3 @@
-//==============================
-// PluginContainer
-//==============================
 package dev.strata.loader.plugin;
 
 import dev.strata.loader.StrataBootException;
@@ -11,9 +8,9 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Consumer;
 
-/*
- * Combines a plugin's parsed PluginMeta with the on-disk Path of its JAR
- * and provides a typed helper for invoking entrypoints reflectively.
+/**
+ * Combines a plugin's parsed {@link PluginMeta} with the on-disk {@link Path}
+ * of its JAR, and provides a typed helper for invoking entrypoints reflectively.
  */
 public final class PluginContainer {
 
@@ -22,32 +19,40 @@ public final class PluginContainer {
     private final PluginMeta meta;
     private final Path       jarPath;
 
+    /**
+     * @param meta    the parsed plugin descriptor.
+     * @param jarPath the absolute path to the plugin's JAR file.
+     */
     public PluginContainer(PluginMeta meta, Path jarPath) {
         this.meta    = meta;
         this.jarPath = jarPath;
     }
 
-    //==============================
+    // ===============================================================
     // Accessors
-    //==============================
+    // ===============================================================
 
+    /** @return the parsed {@link PluginMeta} for this plugin. */
     public PluginMeta meta()    { return meta; }
+
+    /** @return the absolute {@link Path} to this plugin's JAR file. */
     public Path       jarPath() { return jarPath; }
 
-    //==============================
+    // ===============================================================
     // Entrypoint Invocation
-    //==============================
+    // ===============================================================
 
-    /*
-     * Instantiates and invokes every entrypoint of type T declared for the
-     * lifecycle stage that corresponds to entrypointType's simple name.
+    /**
+     * Instantiates and invokes every entrypoint of type {@code T} declared for
+     * the lifecycle stage that corresponds to {@code entrypointType}'s simple name.
      *
-     * Stage key derivation: PreLaunchEntrypoint -> "pre_launch"
+     * <p>Stage key derivation: {@code PreLaunchEntrypoint} → {@code "pre_launch"}.
      *
      * @param <T>            the entrypoint interface.
-     * @param entrypointType the interface class.
-     * @param loader         the class loader used for reflective instantiation.
-     * @param invoker        a consumer that calls the appropriate lifecycle method.
+     * @param entrypointType the interface {@link Class}.
+     * @param loader         the {@link ClassLoader} used for reflective instantiation.
+     * @param invoker        a {@link Consumer} that calls the appropriate lifecycle method.
+     * @throws StrataBootException if any entrypoint class is missing or throws during invocation.
      */
     public <T> void invokeEntrypoints(
             Class<T>    entrypointType,
@@ -84,11 +89,17 @@ public final class PluginContainer {
         }
     }
 
-    //==============================
+    // ===============================================================
     // Helpers
-    //==============================
+    // ===============================================================
 
-    /* Converts "PreLaunchEntrypoint" -> "pre_launch". */
+    /**
+     * Converts a simple class name such as {@code PreLaunchEntrypoint} to its
+     * JSON stage key {@code "pre_launch"}.
+     *
+     * @param simpleName the {@link Class#getSimpleName()} of the entrypoint interface.
+     * @return the snake_case stage key used in {@code strata.plugin.json}.
+     */
     static String toStageKey(String simpleName) {
         String stripped = simpleName.replace("Entrypoint", "");
         return stripped

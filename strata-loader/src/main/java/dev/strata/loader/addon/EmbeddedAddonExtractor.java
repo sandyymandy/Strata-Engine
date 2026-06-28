@@ -1,6 +1,3 @@
-//==============================
-// EmbeddedAddonExtractor
-//==============================
 package dev.strata.loader.addon;
 
 import dev.strata.loader.StrataBootException;
@@ -20,35 +17,39 @@ import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
-/*
+/**
  * Detects and extracts built-in Add-ons that are embedded inside plugin JARs.
  *
- * Per the spec, each Plugin may contain a maximum of one embedded Add-on,
- * declared via the "embedded_addon" field in strata.plugin.json. This class
- * is invoked during Phase 2 (Load) to extract those assets into the instance
- * temp directory so the Add-on loader can mount them alongside external ones.
+ * <p>Per the spec, each plugin may contain a maximum of one embedded Add-on,
+ * declared via the {@code "embedded_addon"} field in {@code strata.plugin.json}.
+ * This class is invoked during Phase 2 (Load) to extract those assets into the
+ * instance temp directory so the Add-on loader can mount them alongside
+ * externally installed ones.
  *
- * Extraction path per plugin:
- *   <instance>/.temp/embedded/<plugin_id>/
+ * <p>Extraction path per plugin:
+ * <pre>
+ * {@code <instance>/.temp/embedded/<plugin_id>/}
+ * </pre>
  */
 public final class EmbeddedAddonExtractor {
 
-    private static final Logger LOG            = StrataLogger.get(EmbeddedAddonExtractor.class);
-    private static final String EMBEDDED_ROOT  = "embedded";
+    private static final Logger LOG           = StrataLogger.get(EmbeddedAddonExtractor.class);
+    private static final String EMBEDDED_ROOT = "embedded";
 
     private EmbeddedAddonExtractor() {}
 
-    //==============================
-    // Public API
-    //==============================
+    // ===============================================================
+    // Extraction
+    // ===============================================================
 
-    /*
+    /**
      * Iterates all loaded plugins, extracts any embedded Add-on found, and
-     * returns a list of Paths pointing to the extracted Add-on roots.
+     * returns a list of {@link Path Paths} pointing to the extracted Add-on roots.
      *
-     * @param plugins  the fully loaded and ordered list of PluginContainers.
-     * @param instance the active InstanceDirectory (used for temp path).
-     * @return extracted Add-on root paths, in plugin load order.
+     * @param plugins  the fully loaded and ordered list of {@link PluginContainer PluginContainers}.
+     * @param instance the active {@link InstanceDirectory} (used for temp path resolution).
+     * @return an unmodifiable list of extracted Add-on root paths, in plugin load order.
+     * @throws StrataBootException if extraction fails for any plugin.
      */
     public static List<Path> extractAll(List<PluginContainer> plugins, InstanceDirectory instance) {
         List<Path> extracted = new ArrayList<>();
@@ -67,7 +68,7 @@ public final class EmbeddedAddonExtractor {
 
             extractAddon(plugin, addonPath, destination);
             extracted.add(destination);
-            LOG.info("[EmbeddedAddonExtractor] - Extracted - Plugin '{}' add-on to {}",
+            LOG.info("[EmbeddedAddonExtractor] - Extracted - Plugin '{}' add-on to {}.",
                 plugin.meta().id(), destination);
         }
 
@@ -76,12 +77,11 @@ public final class EmbeddedAddonExtractor {
         return List.copyOf(extracted);
     }
 
-    //==============================
-    // Extraction Logic
-    //==============================
+    // ===============================================================
+    // JAR Extraction
+    // ===============================================================
 
     private static void extractAddon(PluginContainer plugin, String addonJarPath, Path destination) {
-        /* Normalise the declared path — ensure it ends with / for prefix matching */
         String prefix = addonJarPath.endsWith("/") ? addonJarPath : addonJarPath + "/";
 
         try (JarFile jar = new JarFile(plugin.jarPath().toFile())) {
@@ -89,14 +89,13 @@ public final class EmbeddedAddonExtractor {
             boolean anyExtracted = false;
 
             while (entries.hasMoreElements()) {
-                JarEntry entry = entries.nextElement();
-                String entryName = entry.getName();
+                JarEntry entry    = entries.nextElement();
+                String entryName  = entry.getName();
 
                 if (!entryName.startsWith(prefix) || entryName.equals(prefix)) continue;
 
-                /* Compute destination path, stripping the prefix */
                 String relative = entryName.substring(prefix.length());
-                Path target = destination.resolve(relative);
+                Path   target   = destination.resolve(relative);
 
                 if (entry.isDirectory()) {
                     Files.createDirectories(target);
@@ -114,7 +113,7 @@ public final class EmbeddedAddonExtractor {
                 throw new StrataBootException(
                     "[EmbeddedAddonExtractor] - Fatal - Plugin '" + plugin.meta().id()
                     + "' declares embedded_addon path '" + addonJarPath
-                    + "' but no files were found there inside the JAR.");
+                    + "' but no files were found at that path inside the JAR.");
             }
 
         } catch (IOException e) {

@@ -1,6 +1,3 @@
-//==============================
-// GameManifest
-//==============================
 package dev.strata.loader.plugin;
 
 import com.google.gson.Gson;
@@ -19,21 +16,23 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/*
- * Parsed representation of a game's game_manifest.json.
+/**
+ * Parsed representation of a game's {@code game_manifest.json}.
  *
- * The manifest is the root configuration file that defines which Plugins and
+ * <p>The manifest is the root configuration file that defines which Plugins and
  * Add-ons make up a specific game experience. It lives inside the game's own
- * subdirectory under the instance /games folder.
+ * subdirectory under the instance {@code /games} folder.
  *
- * Example:
+ * <p>Example:
+ * <pre>{@code
  * {
- *   "game_id":         "my_awesome_game",
- *   "game_name":       "My Awesome Game",
- *   "engine_version":  "0.1.0-alpha",
+ *   "game_id":          "my_awesome_game",
+ *   "game_name":        "My Awesome Game",
+ *   "engine_version":   "0.1.0-alpha",
  *   "required_plugins": [ "strata-base", "my_plugin" ],
- *   "addons": []
+ *   "addons":           []
  * }
+ * }</pre>
  */
 public record GameManifest(
         String       gameId,
@@ -46,13 +45,16 @@ public record GameManifest(
     private static final Logger LOG  = StrataLogger.get(GameManifest.class);
     private static final Gson   GSON = new Gson();
 
-    //==============================
+    // ===============================================================
     // Loading
-    //==============================
+    // ===============================================================
 
-    /*
-     * Loads and parses a manifest from the given Path.
-     * Throws StrataBootException if the file is missing or malformed.
+    /**
+     * Loads and parses a manifest from the given {@link Path}.
+     *
+     * @param path the path to the {@code game_manifest.json} file.
+     * @return a fully populated {@link GameManifest}.
+     * @throws StrataBootException if the file is missing or malformed.
      */
     public static GameManifest load(Path path) {
         if (!Files.exists(path)) {
@@ -66,8 +68,8 @@ public record GameManifest(
         try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
             JsonObject obj = GSON.fromJson(reader, JsonObject.class);
 
-            String gameId        = requireField(obj, "game_id",      path);
-            String gameName      = requireField(obj, "game_name",    path);
+            String gameId        = requireField(obj, "game_id",   path);
+            String gameName      = requireField(obj, "game_name", path);
             String engineVersion = obj.has("engine_version")
                     ? obj.get("engine_version").getAsString() : "unknown";
 
@@ -87,9 +89,9 @@ public record GameManifest(
         }
     }
 
-    //==============================
+    // ===============================================================
     // Helpers
-    //==============================
+    // ===============================================================
 
     private static String requireField(JsonObject obj, String key, Path source) {
         if (!obj.has(key) || obj.get(key).getAsString().isBlank()) {

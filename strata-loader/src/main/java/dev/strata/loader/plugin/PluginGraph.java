@@ -1,6 +1,3 @@
-//==============================
-// PluginGraph
-//==============================
 package dev.strata.loader.plugin;
 
 import dev.strata.loader.StrataBootException;
@@ -9,18 +6,19 @@ import org.apache.logging.log4j.Logger;
 
 import java.util.*;
 
-/*
- * Constructs and resolves the plugin dependency graph (Directed Acyclic Graph)
- * per the spec's loading pipeline.
+/**
+ * Constructs and resolves the plugin dependency graph (Directed Acyclic Graph).
  *
- * Resolution rules:
- *   - If Plugin B depends on Plugin A, A is initialised first.
- *   - Cyclic dependencies cause an immediate fatal error.
- *   - Missing dependencies cause an immediate fatal error.
- *   - Game-manifest-required plugins not found on disk cause a fatal error.
+ * <p>Resolution rules:
+ * <ul>
+ *   <li>If Plugin B depends on Plugin A, A is initialised first.</li>
+ *   <li>Cyclic dependencies cause an immediate {@link StrataBootException}.</li>
+ *   <li>Missing dependencies cause an immediate {@link StrataBootException}.</li>
+ *   <li>Game-manifest-required plugins not found on disk cause an immediate {@link StrataBootException}.</li>
+ * </ul>
  *
- * Uses Kahn's algorithm for topological sort — O(V + E) — which detects
- * cycles and produces a stable load order in one pass.
+ * <p>Uses Kahn's algorithm for topological sort — {@code O(V + E)} — which
+ * detects cycles and produces a stable load order in one pass.
  */
 public final class PluginGraph {
 
@@ -32,21 +30,20 @@ public final class PluginGraph {
         this.ordered = Collections.unmodifiableList(ordered);
     }
 
-    //==============================
+    // ===============================================================
     // Resolution
-    //==============================
+    // ===============================================================
 
-    /*
+    /**
      * Builds and resolves the dependency graph.
      *
-     * @param discovered     all plugins found on disk by PluginScanner.
+     * @param discovered     all plugins found on disk by {@link PluginScanner}.
      * @param requiredByGame plugin ids the game manifest explicitly requires.
-     * @return a fully resolved graph.
+     * @return a fully resolved {@link PluginGraph}.
      * @throws StrataBootException on cyclic or missing dependencies.
      */
     public static PluginGraph resolve(List<PluginContainer> discovered,
                                      List<String> requiredByGame) {
-        /* Index all discovered plugins by id */
         Map<String, PluginContainer> byId = new LinkedHashMap<>();
         for (PluginContainer c : discovered) {
             if (byId.containsKey(c.meta().id())) {
@@ -56,7 +53,6 @@ public final class PluginGraph {
             byId.put(c.meta().id(), c);
         }
 
-        /* Verify game-required plugins are present */
         for (String req : requiredByGame) {
             if (!byId.containsKey(req)) {
                 throw new StrataBootException(
@@ -65,7 +61,6 @@ public final class PluginGraph {
             }
         }
 
-        /* Verify all dependency references exist */
         for (PluginContainer c : discovered) {
             for (String dep : c.meta().dependencies()) {
                 if (!byId.containsKey(dep)) {
@@ -76,8 +71,7 @@ public final class PluginGraph {
             }
         }
 
-        /* Kahn's algorithm — build in-degree map and adjacency list.
-         * Edge A -> B means "A must come before B" (B depends on A). */
+        // Kahn's algorithm — edge A→B means "A must come before B" (B depends on A).
         Map<String, Integer>      inDegree = new LinkedHashMap<>();
         Map<String, List<String>> outEdges = new LinkedHashMap<>();
 
@@ -92,8 +86,7 @@ public final class PluginGraph {
             }
         }
 
-        /* Process nodes with no remaining dependencies */
-        Queue<String>        queue  = new ArrayDeque<>();
+        Queue<String>         queue  = new ArrayDeque<>();
         List<PluginContainer> result = new ArrayList<>();
 
         inDegree.entrySet().stream()
@@ -113,7 +106,6 @@ public final class PluginGraph {
             }
         }
 
-        /* Any unprocessed nodes indicate a cycle */
         if (result.size() != byId.size()) {
             Set<String> cycled = new LinkedHashSet<>(byId.keySet());
             result.forEach(c -> cycled.remove(c.meta().id()));
@@ -127,10 +119,15 @@ public final class PluginGraph {
         return new PluginGraph(result);
     }
 
-    //==============================
+    // ===============================================================
     // Accessors
-    //==============================
+    // ===============================================================
 
-    /* Returns plugins in dependency-resolved order. First plugin has no dependencies. */
+    /**
+     * Returns the plugins in dependency-resolved (topological) order.
+     * The first plugin in the list has no dependencies.
+     *
+     * @return an unmodifiable ordered list of {@link PluginContainer PluginContainers}.
+     */
     public List<PluginContainer> topologicalOrder() { return ordered; }
 }

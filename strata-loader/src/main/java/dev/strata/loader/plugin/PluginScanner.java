@@ -1,6 +1,3 @@
-//==============================
-// PluginScanner
-//==============================
 package dev.strata.loader.plugin;
 
 import dev.strata.loader.StrataBootException;
@@ -19,15 +16,16 @@ import java.util.jar.JarFile;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 
-/*
- * Scans an instance /plugins directory for plugin JARs, reads each JAR's
- * strata.plugin.json, and returns a list of PluginContainers.
+/**
+ * Scans an instance {@code /plugins} directory for plugin JARs, reads each
+ * JAR's {@code strata.plugin.json}, and returns a list of
+ * {@link PluginContainer PluginContainers}.
  *
- * Uses java.nio.file.Path and FileSystem abstractions throughout — java.io.File
- * is never used directly (per spec §2).
+ * <p>Uses {@link java.nio.file.Path} and {@link java.nio.file.FileSystem}
+ * abstractions throughout — {@code java.io.File} is never used directly.
  *
- * The returned list is unordered. Dependency resolution and load ordering
- * is handled downstream by PluginGraph.
+ * <p>The returned list is unordered. Dependency resolution and load ordering
+ * is handled downstream by {@link PluginGraph}.
  */
 public final class PluginScanner {
 
@@ -37,14 +35,16 @@ public final class PluginScanner {
 
     private PluginScanner() {}
 
-    //==============================
+    // ===============================================================
     // Scanning
-    //==============================
+    // ===============================================================
 
-    /*
-     * Scans pluginsDir for JARs and returns a list of discovered containers.
-     * Returns an empty list if the directory does not exist.
-     * Throws StrataBootException if a JAR is malformed or unreadable.
+    /**
+     * Scans {@code pluginsDir} for JARs and returns discovered containers.
+     *
+     * @param pluginsDir the directory to scan; returns an empty list if absent.
+     * @return an unordered list of discovered {@link PluginContainer PluginContainers}.
+     * @throws StrataBootException if a JAR is malformed, unreadable, or the path is not a directory.
      */
     public static List<PluginContainer> scan(Path pluginsDir) {
         if (!Files.exists(pluginsDir)) {
@@ -81,9 +81,9 @@ public final class PluginScanner {
         return containers;
     }
 
-    //==============================
+    // ===============================================================
     // JAR Inspection
-    //==============================
+    // ===============================================================
 
     private static PluginContainer scanJar(Path jarPath) {
         String jarName = jarPath.getFileName().toString();

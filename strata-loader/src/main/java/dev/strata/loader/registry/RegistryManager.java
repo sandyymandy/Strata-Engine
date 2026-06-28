@@ -1,6 +1,3 @@
-//==============================
-// RegistryManager
-//==============================
 package dev.strata.loader.registry;
 
 import dev.strata.core.registry.Registry;
@@ -12,39 +9,40 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/*
- * Singleton manager for all named Registry instances.
+/**
+ * Singleton manager for all named {@link Registry} instances.
  *
- * Plugins access registries through this class:
+ * <p>Plugins access registries through this class:
+ * <pre>{@code
+ * Registry<Block> blocks = RegistryManager.INSTANCE.getRegistry("blocks", Block.class);
+ * blocks.register(Identifier.of("my_plugin", "stone"), new Block(...));
+ * }</pre>
  *
- *   Registry<Block> blocks = RegistryManager.INSTANCE.getRegistry("blocks", Block.class);
- *   blocks.register(Identifier.of("my_plugin", "stone"), new Block(...));
- *
- * All registries are frozen at the end of Phase 1 Boot when the Loader calls
- * freezeAll(). No further registrations are accepted after that point.
+ * <p>All registries are frozen at the end of Phase 1 Boot when the Loader
+ * calls {@link #freezeAll()}. No further registrations are accepted after that point.
  */
 public final class RegistryManager {
 
     private static final Logger LOG = StrataLogger.get(RegistryManager.class);
 
-    /* The single shared instance. */
+    /** The single shared instance. */
     public static final RegistryManager INSTANCE = new RegistryManager();
 
     private final Map<String, SimpleRegistry<?>> registries = new LinkedHashMap<>();
 
     private RegistryManager() {}
 
-    //==============================
+    // ===============================================================
     // Registry Access
-    //==============================
+    // ===============================================================
 
-    /*
-     * Returns (or lazily creates) a registry for the given name.
+    /**
+     * Returns (or lazily creates) a registry for the given {@code name}.
      *
      * @param <V>  the value type.
-     * @param name a unique registry name (e.g. "blocks", "items").
-     * @param type the value class (used for type safety only — not stored).
-     * @return the existing or newly created Registry.
+     * @param name a unique registry name (e.g. {@code "blocks"}, {@code "items"}).
+     * @param type the value class; used only for type safety and not stored.
+     * @return the existing or newly created {@link Registry}.
      */
     @SuppressWarnings("unchecked")
     public synchronized <V> Registry<V> getRegistry(String name, Class<V> type) {
@@ -54,9 +52,11 @@ public final class RegistryManager {
         });
     }
 
-    /*
+    /**
      * Validates that a required registry exists.
-     * Throws StrataBootException if not found.
+     *
+     * @param name the registry name to check.
+     * @throws StrataBootException if the registry has not been created.
      */
     public void requireRegistry(String name) {
         if (!registries.containsKey(name)) {
@@ -66,18 +66,25 @@ public final class RegistryManager {
         }
     }
 
-    //==============================
+    // ===============================================================
     // Lifecycle
-    //==============================
+    // ===============================================================
 
-    /* Freezes every registry managed by this instance. Called by the Loader at end of Phase 1. */
+    /**
+     * Freezes every registry managed by this instance.
+     * Called by the Loader at the end of Phase 1.
+     */
     public synchronized void freezeAll() {
         LOG.info("[RegistryManager] - Freezing - Locking {} registry/ies.", registries.size());
         registries.values().forEach(SimpleRegistry::freeze);
         LOG.info("[RegistryManager] - Frozen - All registries are now immutable.");
     }
 
-    /* Returns an unmodifiable snapshot of all registry names to instances. */
+    /**
+     * Returns an unmodifiable snapshot of all registry names to instances.
+     *
+     * @return an unmodifiable {@link Map} of name → {@link SimpleRegistry}.
+     */
     public Map<String, SimpleRegistry<?>> all() {
         return Collections.unmodifiableMap(registries);
     }

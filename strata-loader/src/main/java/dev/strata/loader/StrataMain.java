@@ -1,16 +1,13 @@
-//==============================
-// StrataMain
-//==============================
 package dev.strata.loader;
 
 import dev.strata.loader.util.StrataLogger;
 import org.apache.logging.log4j.Logger;
 
-/*
+/**
  * Application entry point for the StrataEngine Loader.
  *
- * This class is kept intentionally thin. Its only responsibility is to
- * initialise logging, print the boot banner, and hand off to BootstrapEngine
+ * <p>This class is kept intentionally thin. Its only responsibility is to
+ * print the boot banner and hand off control to {@link BootstrapEngine},
  * which owns the full three-phase boot sequence.
  */
 public final class StrataMain {
@@ -19,10 +16,19 @@ public final class StrataMain {
 
     private StrataMain() {}
 
+    // ===============================================================
+    // Entry Point
+    // ===============================================================
+
+    /**
+     * Main entry point invoked by the JVM.
+     *
+     * @param args command-line arguments forwarded to {@link BootstrapEngine}.
+     */
     public static void main(String[] args) {
-        LOG.info("╔═══════════════════════════════════════");
-        LOG.info("║StrataEngine Loader v{}", BuildInfo.VERSION);
-        LOG.info("╚═══════════════════════════════════════");
+        LOG.info("╔══════════════════════════════════════╗");
+        LOG.info("║     StrataEngine Loader v{}        ║", BuildInfo.VERSION);
+        LOG.info("╚══════════════════════════════════════╝");
 
         try {
             BootstrapEngine bootstrap = new BootstrapEngine(args);

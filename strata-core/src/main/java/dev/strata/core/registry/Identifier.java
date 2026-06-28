@@ -1,38 +1,44 @@
-//==============================
-// Identifier
-//==============================
 package dev.strata.core.registry;
 
 import java.util.Objects;
 
-/*
- * An immutable namespaced identifier of the form namespace:path.
+/**
+ * An immutable namespaced identifier of the form {@code namespace:path}.
  *
- * Identifiers uniquely name every registered object in the engine
- * (blocks, items, sounds, etc.) and are used as keys in all Registries.
+ * <p>Identifiers uniquely name every registered object in the engine
+ * (blocks, items, sounds, etc.) and are used as keys in all
+ * {@link Registry Registries}.
  *
- * Examples:
- *   strata:stone         — engine built-in
- *   my_plugin:cool_sword — declared by a plugin
+ * <p>Examples:
+ * <ul>
+ *   <li>{@code strata:stone} — engine built-in</li>
+ *   <li>{@code my_plugin:cool_sword} — declared by a plugin</li>
+ * </ul>
  *
- * Namespace valid characters : [a-z0-9_.-]
- * Path valid characters      : [a-z0-9/._-]
+ * <p>Parsing rules (via {@link #splitOn}):
+ * <ul>
+ *   <li>{@code "namespace:path"} → {@code Identifier(namespace, path)}</li>
+ *   <li>{@code ":path"} → {@code Identifier("strata", path)} (engine namespace)</li>
+ *   <li>{@code "path"} → {@code Identifier("strata", path)} (engine namespace implied)</li>
+ * </ul>
  *
- * Parsing rules (splitOn):
- *   "namespace:path"  -> Identifier(namespace, path)
- *   ":path"           -> Identifier("strata", path)   (engine namespace)
- *   "path"            -> Identifier("strata", path)   (engine namespace implied)
+ * <p>Valid characters:
+ * <ul>
+ *   <li>Namespace: {@code [a-z0-9_.-]}</li>
+ *   <li>Path: {@code [a-z0-9/._-]}</li>
+ * </ul>
  */
 public final class Identifier {
 
+    /** The namespace used for all built-in engine identifiers. */
     public static final String ENGINE_NAMESPACE = "strata";
 
     public final String namespace;
     public final String path;
 
-    //==============================
+    // ===============================================================
     // Construction
-    //==============================
+    // ===============================================================
 
     private Identifier(String namespace, String path) {
         assert isNamespaceValid(namespace);
@@ -45,28 +51,53 @@ public final class Identifier {
         return new Identifier(validateNamespace(namespace, path), validatePath(namespace, path));
     }
 
-    //==============================
+    // ===============================================================
     // Factory Methods
-    //==============================
+    // ===============================================================
 
-    /* Creates an Identifier with an explicit namespace and path. No validation is performed. */
+    /**
+     * Creates an {@link Identifier} with an explicit namespace and path.
+     * No validation is performed.
+     *
+     * @param namespace the namespace component.
+     * @param path      the path component.
+     * @return a new {@link Identifier}.
+     */
     public static Identifier of(String namespace, String path) {
         return new Identifier(namespace, path);
     }
 
-    /* Parses a combined "namespace:path" string. Falls back to engine namespace on bare paths. */
+    /**
+     * Parses a combined {@code "namespace:path"} string, falling back to the
+     * engine namespace on bare paths or when the delimiter is at position 0.
+     *
+     * @param id the combined identifier string.
+     * @return a validated {@link Identifier}.
+     */
     public static Identifier of(String id) {
         return splitOn(id, ':');
     }
 
-    /* Creates a validated Identifier in the engine ("strata") namespace. */
+    /**
+     * Creates a validated {@link Identifier} in the engine ({@code "strata"}) namespace.
+     *
+     * @param path the path component; must satisfy {@link #isPathValid(String)}.
+     * @return a new {@link Identifier} with namespace {@code "strata"}.
+     * @throws InvalidIdentifierException if {@code path} contains invalid characters.
+     */
     public static Identifier ofEngine(String path) {
         return new Identifier(ENGINE_NAMESPACE, validatePath(ENGINE_NAMESPACE, path));
     }
 
-    /*
-     * Splits id on the given delimiter and returns a validated Identifier.
-     * If the delimiter is absent or at position 0, the engine namespace is used.
+    /**
+     * Splits {@code id} on the given {@code delimiter} and returns a validated
+     * {@link Identifier}. Falls back to the engine namespace if the delimiter is
+     * absent or at position 0.
+     *
+     * @param id        the raw identifier string.
+     * @param delimiter the character to split on (typically {@code ':'}).
+     * @return a validated {@link Identifier}.
+     * @throws InvalidIdentifierException if either component contains invalid characters.
      */
     public static Identifier splitOn(String id, char delimiter) {
         int i = id.indexOf(delimiter);
@@ -83,11 +114,16 @@ public final class Identifier {
         }
     }
 
-    //==============================
+    // ===============================================================
     // Validation
-    //==============================
+    // ===============================================================
 
-    /* Returns whether path is valid for use as an Identifier path. */
+    /**
+     * Returns whether {@code path} is valid for use as an identifier path.
+     *
+     * @param path the path string to check.
+     * @return {@code true} if every character satisfies {@link #isPathCharacterValid(char)}.
+     */
     public static boolean isPathValid(String path) {
         for (int i = 0; i < path.length(); i++) {
             if (!isPathCharacterValid(path.charAt(i))) return false;
@@ -95,7 +131,12 @@ public final class Identifier {
         return true;
     }
 
-    /* Returns whether namespace is valid for use as an Identifier namespace. */
+    /**
+     * Returns whether {@code namespace} is valid for use as an identifier namespace.
+     *
+     * @param namespace the namespace string to check.
+     * @return {@code true} if every character satisfies {@link #isNamespaceCharacterValid(char)}.
+     */
     public static boolean isNamespaceValid(String namespace) {
         for (int i = 0; i < namespace.length(); i++) {
             if (!isNamespaceCharacterValid(namespace.charAt(i))) return false;
@@ -103,7 +144,12 @@ public final class Identifier {
         return true;
     }
 
-    /* Returns whether character is valid for use in Identifier paths. */
+    /**
+     * Returns whether {@code character} is valid for use in identifier paths.
+     *
+     * @param character the character to test.
+     * @return {@code true} for {@code [a-z0-9/._-]}.
+     */
     public static boolean isPathCharacterValid(char character) {
         return character == '_'
             || character == '-'
@@ -113,7 +159,12 @@ public final class Identifier {
             || character == '.';
     }
 
-    /* Returns whether character is valid for use in Identifier namespaces. */
+    /**
+     * Returns whether {@code character} is valid for use in identifier namespaces.
+     *
+     * @param character the character to test.
+     * @return {@code true} for {@code [a-z0-9_.-]}.
+     */
     public static boolean isNamespaceCharacterValid(char character) {
         return character == '_'
             || character == '-'
@@ -138,35 +189,45 @@ public final class Identifier {
         return path;
     }
 
-    //==============================
+    // ===============================================================
     // Accessors
-    //==============================
+    // ===============================================================
 
+    /** @return the namespace component of this identifier. */
     public String getNamespace() { return namespace; }
-    public String getPath()      { return path; }
 
-    //==============================
+    /** @return the path component of this identifier. */
+    public String getPath() { return path; }
+
+    // ===============================================================
     // String Representations
-    //==============================
+    // ===============================================================
 
-    /* Returns "namespace:path" */
+    /** @return this identifier as {@code "namespace:path"}. */
     @Override
     public String toString() { return namespace + ":" + path; }
 
-    /* Returns "namespace/path" — useful for asset folder structures. */
+    /** @return this identifier as {@code "namespace/path"}, useful for asset folder structures. */
     public String toAssetBase() { return namespace + "/" + path; }
 
-    /*
+    /**
      * Returns the full asset path for a given folder and file extension.
-     * Example: toAssetPath("textures", "png") -> "assets/my_plugin/textures/my_item.png"
+     *
+     * <p>Example: {@code toAssetPath("textures", "png")} on
+     * {@code my_plugin:my_item} returns
+     * {@code "assets/my_plugin/textures/my_item.png"}.
+     *
+     * @param folder    the asset sub-folder (e.g. {@code "textures"}).
+     * @param extension the file extension without the leading dot (e.g. {@code "png"}).
+     * @return the full relative asset path string.
      */
     public String toAssetPath(String folder, String extension) {
         return "assets/" + namespace + "/" + folder + "/" + path + "." + extension;
     }
 
-    //==============================
+    // ===============================================================
     // Equality
-    //==============================
+    // ===============================================================
 
     @Override
     public boolean equals(Object o) {

@@ -1,6 +1,3 @@
-//==============================
-// MixinEngine
-//==============================
 package dev.strata.loader.mixin;
 
 import dev.strata.loader.StrataBootException;
@@ -15,16 +12,17 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/*
+/**
  * Wraps the SpongePowered Mixin framework initialisation.
  *
- * The Mixin system MUST be initialised before any engine or plugin class is
- * loaded by the KnotClassLoader. This class enforces that ordering — it
- * collects configs from all plugins during the scan phase, then applies them
- * in a single initialise() call.
+ * <p>The Mixin system <b>must</b> be initialised before any engine or plugin
+ * class is loaded by the {@link dev.strata.loader.classloader.KnotClassLoader}.
+ * This class enforces that ordering — it collects configs from all plugins
+ * during the scan phase, then applies them in a single {@link #initialise()} call.
  *
- * Plugin contract: each plugin may include one or more [plugin_id].mixins.json
- * files on its classpath, declared in its strata.plugin.json under "mixins".
+ * <p><b>Plugin contract:</b> each plugin may include one or more
+ * {@code [plugin_id].mixins.json} files on its classpath, declared in its
+ * {@code strata.plugin.json} under the {@code "mixins"} key.
  */
 public final class MixinEngine {
 
@@ -33,13 +31,16 @@ public final class MixinEngine {
     private final List<String> configs     = new ArrayList<>();
     private boolean            initialised = false;
 
-    //==============================
+    // ===============================================================
     // Config Registration
-    //==============================
+    // ===============================================================
 
-    /*
+    /**
      * Registers all Mixin configuration files declared by a plugin.
-     * Must be called before initialise().
+     * Must be called before {@link #initialise()}.
+     *
+     * @param plugin the plugin whose Mixin configs should be queued.
+     * @throws StrataBootException if called after {@link #initialise()}.
      */
     public void registerConfigs(PluginContainer plugin) {
         if (initialised) {
@@ -61,14 +62,15 @@ public final class MixinEngine {
         }
     }
 
-    //==============================
+    // ===============================================================
     // Initialisation
-    //==============================
+    // ===============================================================
 
-    /*
+    /**
      * Bootstraps SpongePowered Mixin and registers all queued configs.
      * After this call no further configs may be registered.
-     * Throws StrataBootException if Mixin fails to bootstrap or any config fails to register.
+     *
+     * @throws StrataBootException if Mixin bootstrap fails or any config fails to register.
      */
     public void initialise() {
         if (initialised) {
@@ -93,15 +95,18 @@ public final class MixinEngine {
             }
         }
 
-        MixinEnvironment.getDefaultEnvironment().setSide(MixinEnvironment.Side.UNKNOWN);
+        MixinEnvironment.getDefaultEnvironment().setSide(MixinEnvironment.Side.DEFAULT);
         initialised = true;
         LOG.info("[MixinEngine] - Complete - Initialised with {} config(s).", configs.size());
     }
 
-    //==============================
+    // ===============================================================
     // Accessors
-    //==============================
+    // ===============================================================
 
-    public int          configCount() { return configs.size(); }
-    public List<String> configs()     { return Collections.unmodifiableList(configs); }
+    /** @return the number of Mixin configs registered. */
+    public int configCount() { return configs.size(); }
+
+    /** @return an unmodifiable view of all registered config names. */
+    public List<String> configs() { return Collections.unmodifiableList(configs); }
 }
