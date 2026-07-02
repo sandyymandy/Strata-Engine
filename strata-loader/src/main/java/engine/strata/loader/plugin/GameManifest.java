@@ -3,11 +3,14 @@ package engine.strata.loader.plugin;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import engine.strata.api.registry.Identifier;
 import engine.strata.loader.StrataBootException;
 import engine.strata.loader.util.StrataLogger;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -17,67 +20,87 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Parsed representation of a game's {@code game_manifest.json}.
+ * Parsed representation of a game's {@code manifest.json}.
  *
- * <p>The manifest is the root configuration file that defines which Plugins and
- * Add-ons make up a specific game experience. It lives inside the game's own
- * subdirectory under the instance {@code /games} folder.
+ * <p>Games are distributed as {@code .zip} files containing at their root:
+ * <ul>
+ *   <li>{@code manifest.json} — this descriptor.</li>
+ *   <li>{@code icon.png} — launcher tile icon (optional).</li>
+ *   <li>{@code banner.png} — launcher tile banner (optional).</li>
+ *   <li>{@code plugins/} — plugin JARs bundled with the game.</li>
+ *   <li>{@code addons/} — addon zips or folders bundled with the game.</li>
+ * </ul>
+ *
+ * <p>The zip is never extracted. The launcher reads the manifest and assets
+ * virtually via {@link engine.strata.loader.resource.GameZipView}. When
+ * launching, {@link engine.strata.loader.instance.GameZipInstaller} copies
+ * only missing plugins and addons from the zip into the instance.
+ *
+ * <p>The {@code game_id} field is parsed into a validated {@link Identifier}
+ * at load time, so the game id participates in the same namespacing system
+ * used by registries, assets, and file paths.
  *
  * <p>Example:
  * <pre>{@code
  * {
- *   "game_id":          "my_awesome_game",
+ *   "game_id":          "my_studio:awesome_game",
  *   "game_name":        "My Awesome Game",
  *   "engine_version":   "0.1.0-alpha",
- *   "required_plugins": [ "strata-base", "my_plugin" ],
- *   "addons":           []
+ *   "required_plugins": [ "strata:base", "my_plugin:core" ],
+ *   "required_addons":  [ "base_assets.zip" ]
  * }
  * }</pre>
  */
 public record GameManifest(
-        String       gameId,
+        Identifier   gameId,
         String       gameName,
         String       engineVersion,
         List<String> requiredPlugins,
-        List<String> addons,
-        Path         manifestPath
+        List<String> requiredAddons,
+        Path         sourceZipPath
 ) {
     private static final Logger LOG  = StrataLogger.get(GameManifest.class);
     private static final Gson   GSON = new Gson();
 
     // ===============================================================
-    // Loading
+    // Parsing
     // ===============================================================
 
     /**
-     * Loads and parses a manifest from the given {@link Path}.
+     * Parses a manifest from an open {@link InputStream} (used when reading
+     * directly from a {@link engine.strata.loader.resource.GameZipView}).
      *
-     * @param path the path to the {@code game_manifest.json} file.
+     * @param stream     an open stream positioned at the start of the JSON.
+     * @param sourceName a human-readable source name for error messages.
+     * @param sourceZip  the game zip this manifest was read from, or
+     *                   {@code null} if parsed from a plain file.
      * @return a fully populated {@link GameManifest}.
-     * @throws StrataBootException if the file is missing or malformed.
+     * @throws StrataBootException if the JSON is malformed or missing required fields.
      */
-    public static GameManifest load(Path path) {
-        if (!Files.exists(path)) {
-            throw new StrataBootException(
-                "[GameManifest] - Fatal - game_manifest.json not found at: "
-                + path.toAbsolutePath());
-        }
-
-        LOG.debug("[GameManifest] - Reading - {}", path.toAbsolutePath());
-
-        try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+    public static GameManifest parse(InputStream stream, String sourceName, Path sourceZip) {
+        try (Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
             JsonObject obj = GSON.fromJson(reader, JsonObject.class);
 
-            String gameId        = requireField(obj, "game_id",   path);
-            String gameName      = requireField(obj, "game_name", path);
-            String engineVersion = obj.has("engine_version")
-                    ? obj.get("engine_version").getAsString() : "unknown";
+            String rawId    = requireField(obj, "game_id",   sourceName);
+            String gameName = requireField(obj, "game_name", sourceName);
 
-            List<String> required = parseStringArray(obj, "required_plugins");
-            List<String> addons   = parseStringArray(obj, "addons");
+            Identifier gameId;
+            try {
+                gameId = Identifier.of(rawId);
+            } catch (Exception e) {
+                throw new StrataBootException(
+                    "[GameManifest] - Fatal - game_id '" + rawId + "' in '" + sourceName
+                    + "' is not a valid Identifier. Must be 'namespace:path'.", e);
+            }
+
+            String engineVersion = obj.has("engine_version")
+                ? obj.get("engine_version").getAsString() : "unknown";
+
+            List<String> plugins = parseStringArray(obj, "required_plugins");
+            List<String> addons  = parseStringArray(obj, "required_addons");
 
             GameManifest manifest = new GameManifest(
-                gameId, gameName, engineVersion, required, addons, path);
+                gameId, gameName, engineVersion, plugins, addons, sourceZip);
 
             LOG.info("[GameManifest] - Loaded - Game '{}' (id: {}, engine: {})",
                 gameName, gameId, engineVersion);
@@ -85,7 +108,29 @@ public record GameManifest(
 
         } catch (IOException e) {
             throw new StrataBootException(
-                "[GameManifest] - Fatal - Failed to read manifest at: " + path, e);
+                "[GameManifest] - Fatal - Failed to read manifest from: " + sourceName, e);
+        }
+    }
+
+    /**
+     * Loads and parses a manifest from a plain {@link Path} on disk
+     * (for backwards compatibility with unpacked game folders).
+     *
+     * @param path the path to the {@code manifest.json} file.
+     * @return a fully populated {@link GameManifest}.
+     * @throws StrataBootException if the file is missing or malformed.
+     */
+    public static GameManifest load(Path path) {
+        if (!Files.exists(path)) {
+            throw new StrataBootException(
+                "[GameManifest] - Fatal - manifest.json not found at: "
+                + path.toAbsolutePath());
+        }
+        try {
+            return parse(Files.newInputStream(path), path.toString(), null);
+        } catch (IOException e) {
+            throw new StrataBootException(
+                "[GameManifest] - Fatal - Could not open manifest at: " + path, e);
         }
     }
 
@@ -93,11 +138,11 @@ public record GameManifest(
     // Helpers
     // ===============================================================
 
-    private static String requireField(JsonObject obj, String key, Path source) {
+    private static String requireField(JsonObject obj, String key, String src) {
         if (!obj.has(key) || obj.get(key).getAsString().isBlank()) {
             throw new StrataBootException(
                 "[GameManifest] - Fatal - Missing required field '" + key
-                + "' in manifest: " + source);
+                + "' in manifest: " + src);
         }
         return obj.get(key).getAsString().trim();
     }

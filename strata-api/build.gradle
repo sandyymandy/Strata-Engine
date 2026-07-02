@@ -1,0 +1,30 @@
+// strata-api/build.gradle
+// strata-api is the public contract surface for the engine: interfaces,
+// events, and registries. It contains no concrete implementation and no
+// boot logic — it is what Plugins (and strata-core) compile against.
+plugins {
+    id 'java-library'
+}
+
+dependencies {
+    // ASM core — exposed as api so loader and plugins share the same version
+    api 'org.ow2.asm:asm:9.6'
+    api 'org.ow2.asm:asm-commons:9.6'
+    api 'org.ow2.asm:asm-tree:9.6'
+    api 'org.ow2.asm:asm-util:9.6'
+
+    // Log4j2 API only — implementation provided at runtime by the loader
+    api 'org.apache.logging.log4j:log4j-api:2.22.1'
+
+    // JUnit 5 for unit tests
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+}
+
+jar {
+    manifest {
+        attributes(
+            'Implementation-Title': 'StrataAPI',
+            'Implementation-Version': project.version
+        )
+    }
+}

@@ -2,10 +2,12 @@ package engine.strata.loader.instance;
 
 import engine.strata.loader.StrataBootException;
 import engine.strata.loader.plugin.GameManifest;
+import engine.strata.loader.resource.GameZipView;
 import engine.strata.loader.util.StrataLogger;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -14,34 +16,34 @@ import java.util.List;
 import java.util.stream.Stream;
 
 /**
- * Scans the instance {@code /games} directory for installed games and resolves
- * which one the engine should boot into.
+ * Discovers all installed games in the instance {@code /games} directory and
+ * selects one to boot.
  *
- * <p>Each game lives in its own subdirectory containing a
- * {@code game_manifest.json}:
- * <pre>
- * .strataengine/
- *   games/
- *     my_awesome_game/
- *       game_manifest.json
- *     another_game/
- *       game_manifest.json
- * </pre>
+ * <p>Games may be present in two forms:
+ * <ul>
+ *   <li>A {@code .zip} file — the standard distribution format. The manifest,
+ *       icon, and banner are read virtually via {@link GameZipView} without
+ *       extracting anything. The zip path is stored on the returned
+ *       {@link GameManifest} so the boot sequence can provision missing
+ *       plugins/addons from it.</li>
+ *   <li>An unpacked directory containing a {@code manifest.json} at its root —
+ *       supported as a fallback for development or manual installation.</li>
+ * </ul>
  *
  * <p>Selection priority:
  * <ol>
- *   <li>CLI argument {@code --game <game-id>} selects directly.</li>
+ *   <li>CLI argument {@code --game <namespace:path>} selects directly by id.</li>
  *   <li>If exactly one game is installed, it is selected automatically.</li>
  *   <li>Otherwise, a {@link StrataBootException} is thrown listing available ids.</li>
  * </ol>
  *
- * <p>Requires {@link FileManager} to be initialised before calling.
+ * <p>Requires {@link FileManagerContext} to be initialised before calling.
  */
 public final class GameSelector {
 
-    private static final Logger LOG      = StrataLogger.get(GameSelector.class);
-    private static final String ARG_GAME = "--game";
-    private static final String MANIFEST = "game_manifest.json";
+    private static final Logger LOG          = StrataLogger.get(GameSelector.class);
+    private static final String ARG_GAME     = "--game";
+    private static final String MANIFEST_FILE = "manifest.json";
 
     private GameSelector() {}
 
@@ -50,31 +52,26 @@ public final class GameSelector {
     // ===============================================================
 
     /**
-     * Scans the games directory via {@link FileManager} and returns all
-     * discovered {@link GameManifest GameManifests}.
+     * Scans the games directory and returns all discovered {@link GameManifest GameManifests}.
+     * Game zips are read virtually; no files are extracted.
      *
      * @return an unmodifiable list of discovered manifests; never empty.
      * @throws StrataBootException if no games are found or the directory cannot be read.
      */
     public static List<GameManifest> discoverAll() {
-        Path gamesDir = FileManager.INSTANCE.gamesDir();
+        Path gamesDir = FileManagerContext.get().gamesDir();
         List<GameManifest> manifests = new ArrayList<>();
 
         try (Stream<Path> entries = Files.list(gamesDir)) {
-            entries.filter(Files::isDirectory)
-                   .sorted()
-                   .forEach(gameDir -> {
-                       Path manifestPath = gameDir.resolve(MANIFEST);
-                       if (Files.exists(manifestPath)) {
-                           GameManifest manifest = GameManifest.load(manifestPath);
-                           manifests.add(manifest);
-                           LOG.info("[GameSelector] - Found - Game '{}' at {}",
-                               manifest.gameName(), gameDir.getFileName());
-                       } else {
-                           LOG.warn("[GameSelector] - Skipped - Directory '{}' has no {}.",
-                               gameDir.getFileName(), MANIFEST);
-                       }
-                   });
+            entries.sorted().forEach(entry -> {
+                GameManifest manifest = tryLoad(entry);
+                if (manifest != null) {
+                    manifests.add(manifest);
+                    LOG.info("[GameSelector] - Found - Game '{}' ({}) from '{}'.",
+                        manifest.gameName(), manifest.gameId(),
+                        entry.getFileName());
+                }
+            });
         } catch (IOException e) {
             throw new StrataBootException(
                 "[GameSelector] - Fatal - Failed to scan games directory: " + gamesDir, e);
@@ -83,7 +80,7 @@ public final class GameSelector {
         if (manifests.isEmpty()) {
             throw new StrataBootException(
                 "[GameSelector] - Fatal - No games found in: " + gamesDir.toAbsolutePath()
-                + ". Install a game by placing a folder containing a game_manifest.json inside.");
+                + ". Install a game zip into the games/ folder.");
         }
 
         LOG.info("[GameSelector] - Complete - Discovered {} game(s).", manifests.size());
@@ -95,8 +92,7 @@ public final class GameSelector {
     // ===============================================================
 
     /**
-     * Selects one {@link GameManifest} from the discovered list using CLI args
-     * or auto-selection rules.
+     * Selects one {@link GameManifest} from the discovered list.
      *
      * @param available the list returned by {@link #discoverAll()}.
      * @param args      the raw command-line arguments.
@@ -108,29 +104,66 @@ public final class GameSelector {
 
         if (requested != null) {
             return available.stream()
-                .filter(m -> m.gameId().equalsIgnoreCase(requested))
+                .filter(m -> m.gameId().toString().equalsIgnoreCase(requested))
                 .findFirst()
                 .orElseThrow(() -> new StrataBootException(
                     "[GameSelector] - Fatal - No game with id '" + requested + "' found. "
-                    + "Available: " + available.stream().map(GameManifest::gameId).toList()));
+                    + "Available: " + available.stream()
+                        .map(m -> m.gameId().toString()).toList()));
         }
 
         if (available.size() == 1) {
             GameManifest selected = available.get(0);
-            LOG.info("[GameSelector] - AutoSelected - Only one game installed: '{}'.",
-                selected.gameName());
+            LOG.info("[GameSelector] - AutoSelected - Only one game installed: '{}' ({}).",
+                selected.gameName(), selected.gameId());
             return selected;
         }
 
         throw new StrataBootException(
             "[GameSelector] - Fatal - Multiple games installed but no --game argument provided. "
-            + "Pass --game <id> to select one. Available: "
-            + available.stream().map(GameManifest::gameId).toList());
+            + "Pass --game <namespace:path> to select one. Available: "
+            + available.stream().map(m -> m.gameId().toString()).toList());
     }
 
     // ===============================================================
     // Helpers
     // ===============================================================
+
+    /**
+     * Attempts to load a {@link GameManifest} from a path that is either a
+     * {@code .zip} or an unpacked directory. Returns {@code null} and logs a
+     * warning if neither applies.
+     */
+    private static GameManifest tryLoad(Path entry) {
+        String name = entry.getFileName().toString();
+
+        // -- Game zip (primary format) --------------------------------
+        if (name.endsWith(".zip") && Files.isRegularFile(entry)) {
+            try (GameZipView view = new GameZipView(entry)) {
+                InputStream stream = view.openManifest();
+                return GameManifest.parse(stream, name, entry);
+            } catch (StrataBootException e) {
+                LOG.warn("[GameSelector] - Skipped - '{}': {}", name, e.getMessage());
+                return null;
+            } catch (IOException e) {
+                LOG.warn("[GameSelector] - Skipped - '{}' could not be read: {}", name, e.getMessage());
+                return null;
+            }
+        }
+
+        // -- Unpacked directory (development / fallback) ---------------
+        if (Files.isDirectory(entry)) {
+            Path manifestPath = entry.resolve(MANIFEST_FILE);
+            if (Files.exists(manifestPath)) {
+                return GameManifest.load(manifestPath);
+            }
+            LOG.warn("[GameSelector] - Skipped - Directory '{}' has no manifest.json.", name);
+            return null;
+        }
+
+        // Not a zip and not a directory — ignore silently.
+        return null;
+    }
 
     private static String parseGameArg(String[] args) {
         for (int i = 0; i < args.length - 1; i++) {

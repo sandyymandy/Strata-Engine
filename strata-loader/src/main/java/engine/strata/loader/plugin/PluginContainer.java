@@ -1,5 +1,6 @@
 package engine.strata.loader.plugin;
 
+import engine.strata.api.registry.Identifier;
 import engine.strata.loader.StrataBootException;
 import engine.strata.loader.util.StrataLogger;
 import org.apache.logging.log4j.Logger;
@@ -33,10 +34,18 @@ public final class PluginContainer {
     // ===============================================================
 
     /** @return the parsed {@link PluginMeta} for this plugin. */
-    public PluginMeta meta()    { return meta; }
+    public PluginMeta meta() { return meta; }
 
     /** @return the absolute {@link Path} to this plugin's JAR file. */
-    public Path       jarPath() { return jarPath; }
+    public Path jarPath()    { return jarPath; }
+
+    /**
+     * Returns this plugin's {@link Identifier} directly from its meta.
+     * Equivalent to {@code meta().pluginId()}, provided for call-site convenience.
+     *
+     * @return the plugin's {@link Identifier}.
+     */
+    public Identifier id() { return meta.pluginId(); }
 
     // ===============================================================
     // Entrypoint Invocation
@@ -64,13 +73,13 @@ public final class PluginContainer {
 
         if (classNames.isEmpty()) {
             LOG.debug("[PluginContainer] - NoEntrypoints - Plugin '{}', stage '{}'.",
-                meta.id(), stage);
+                id(), stage);
             return;
         }
 
         for (String className : classNames) {
             LOG.info("[PluginContainer] - Invoking - '{}' ({}) for plugin '{}'.",
-                className, stage, meta.id());
+                className, stage, id());
             try {
                 @SuppressWarnings("unchecked")
                 Class<? extends T> cls =
@@ -80,11 +89,11 @@ public final class PluginContainer {
             } catch (ClassNotFoundException e) {
                 throw new StrataBootException(
                     "[PluginContainer] - Fatal - Entrypoint class not found: '"
-                    + className + "' (plugin: " + meta.id() + ")", e);
+                    + className + "' (plugin: " + id() + ")", e);
             } catch (Exception e) {
                 throw new StrataBootException(
                     "[PluginContainer] - Fatal - Failed to invoke entrypoint '"
-                    + className + "' (plugin: " + meta.id() + ")", e);
+                    + className + "' (plugin: " + id() + ")", e);
             }
         }
     }
@@ -110,6 +119,6 @@ public final class PluginContainer {
 
     @Override
     public String toString() {
-        return "PluginContainer{" + meta.id() + " @ " + jarPath + "}";
+        return "PluginContainer{" + id() + " @ " + jarPath + "}";
     }
 }

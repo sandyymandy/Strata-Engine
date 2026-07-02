@@ -1,4 +1,4 @@
-package engine.strata.core.api.registry;
+package engine.strata.api.registry;
 
 import java.util.Objects;
 
@@ -6,13 +6,14 @@ import java.util.Objects;
  * An immutable namespaced identifier of the form {@code namespace:path}.
  *
  * <p>Identifiers uniquely name every registered object in the engine
- * (blocks, items, sounds, etc.) and are used as keys in all
- * {@link Registry Registries}.
+ * (blocks, items, sounds, registries, plugins, etc.) and are used as keys
+ * in all {@link Registry Registries}.
  *
  * <p>Examples:
  * <ul>
  *   <li>{@code strata:stone} — engine built-in</li>
  *   <li>{@code my_plugin:cool_sword} — declared by a plugin</li>
+ *   <li>{@code strata:blocks} — a registry name</li>
  * </ul>
  *
  * <p>Parsing rules (via {@link #splitOn}):
@@ -115,6 +116,48 @@ public final class Identifier {
     }
 
     // ===============================================================
+    // Derivation
+    // ===============================================================
+
+    /**
+     * Returns a new {@link Identifier} with the same namespace but a different path.
+     *
+     * <p>Useful when a plugin wants to derive sibling identifiers without
+     * repeating the namespace. Example:
+     * <pre>{@code
+     * Identifier base  = Identifier.of("my_plugin:stone");
+     * Identifier plank = base.withPath("plank");
+     * // → my_plugin:plank
+     * }</pre>
+     *
+     * @param newPath the replacement path; must satisfy {@link #isPathValid(String)}.
+     * @return a new {@link Identifier} sharing this identifier's namespace.
+     * @throws InvalidIdentifierException if {@code newPath} contains invalid characters.
+     */
+    public Identifier withPath(String newPath) {
+        return new Identifier(namespace, validatePath(namespace, newPath));
+    }
+
+    /**
+     * Returns a new {@link Identifier} whose path is this path with {@code suffix}
+     * appended, separated by {@code /}.
+     *
+     * <p>Useful for building hierarchical asset paths from a root identifier. Example:
+     * <pre>{@code
+     * Identifier plugin = Identifier.of("my_plugin:core");
+     * Identifier texture = plugin.child("textures/stone");
+     * // → my_plugin:core/textures/stone
+     * }</pre>
+     *
+     * @param suffix the path segment to append; must satisfy {@link #isPathValid(String)}.
+     * @return a new child {@link Identifier}.
+     * @throws InvalidIdentifierException if {@code suffix} contains invalid characters.
+     */
+    public Identifier child(String suffix) {
+        return new Identifier(namespace, validatePath(namespace, path + "/" + suffix));
+    }
+
+    // ===============================================================
     // Validation
     // ===============================================================
 
@@ -209,21 +252,6 @@ public final class Identifier {
 
     /** @return this identifier as {@code "namespace/path"}, useful for asset folder structures. */
     public String toAssetBase() { return namespace + "/" + path; }
-
-    /**
-     * Returns the full asset path for a given folder and file extension.
-     *
-     * <p>Example: {@code toAssetPath("textures", "png")} on
-     * {@code my_plugin:my_item} returns
-     * {@code "assets/my_plugin/textures/my_item.png"}.
-     *
-     * @param folder    the asset sub-folder (e.g. {@code "textures"}).
-     * @param extension the file extension without the leading dot (e.g. {@code "png"}).
-     * @return the full relative asset path string.
-     */
-    public String toAssetPath(String folder, String extension) {
-        return "assets/" + namespace + "/" + folder + "/" + path + "." + extension;
-    }
 
     // ===============================================================
     // Equality

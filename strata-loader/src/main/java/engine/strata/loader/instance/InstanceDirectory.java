@@ -81,7 +81,7 @@ public final class InstanceDirectory {
     /** @return the instance root directory. */
     public Path root()    { return root; }
 
-    /** @return directory containing installed game folders, each with a {@code game_manifest.json}. */
+    /** @return directory containing installed game folders (zips or unpacked directories). */
     public Path games()   { return root.resolve("games"); }
 
     /** @return directory containing plugin JARs shared across all games in this instance. */
@@ -97,10 +97,8 @@ public final class InstanceDirectory {
     public Path configs() { return root.resolve("configs"); }
 
     /**
-     * Returns the hidden temp directory used for transient operations such as
-     * extracting embedded add-ons from plugin JARs.
-     *
-     * <p>Hidden on all platforms — the {@code .} prefix covers Unix/macOS;
+     * Returns the hidden temp directory used for transient engine operations.
+     * Hidden on all platforms — the {@code .} prefix covers Unix/macOS;
      * the {@code dos:hidden} attribute is applied explicitly on Windows.
      *
      * @return the hidden {@code .temp} directory {@link Path}.

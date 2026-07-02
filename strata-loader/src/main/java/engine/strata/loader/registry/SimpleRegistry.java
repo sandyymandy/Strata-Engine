@@ -1,7 +1,7 @@
 package engine.strata.loader.registry;
 
-import engine.strata.core.api.registry.Identifier;
-import engine.strata.core.api.registry.Registry;
+import engine.strata.api.registry.Identifier;
+import engine.strata.api.registry.Registry;
 import engine.strata.loader.util.StrataLogger;
 import org.apache.logging.log4j.Logger;
 

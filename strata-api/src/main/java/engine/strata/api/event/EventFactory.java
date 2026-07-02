@@ -1,4 +1,4 @@
-package engine.strata.core.api.event;
+package engine.strata.api.event;
 
 import java.lang.reflect.Array;
 import java.util.ArrayList;

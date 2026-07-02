@@ -7,8 +7,8 @@ plugins {
 }
 
 dependencies {
-    // Loader implements the API
-    implementation project(':strata-core')
+    // Loader compiles against the public API contract
+    implementation project(':strata-api')
 
     // SpongePowered Mixin — the bytecode transformer framework
     implementation 'org.spongepowered:mixin:0.8.5'
@@ -17,7 +17,7 @@ dependencies {
     implementation 'org.apache.logging.log4j:log4j-core:2.22.1'
     implementation 'org.apache.logging.log4j:log4j-slf4j2-impl:2.22.1'
 
-    // Gson (transitive from api, but explicit for clarity)
+    // Gson for JSON parsing of plugin manifests / game manifests
     implementation 'com.google.code.gson:gson:2.10.1'
 
     // JUnit 5

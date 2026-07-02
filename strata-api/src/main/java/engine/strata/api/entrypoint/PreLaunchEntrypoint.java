@@ -1,4 +1,4 @@
-package engine.strata.core.api.entrypoint;
+package engine.strata.api.entrypoint;
 
 /**
  * Invoked during <b>Phase 1 – Boot</b>, before the engine's own classes are

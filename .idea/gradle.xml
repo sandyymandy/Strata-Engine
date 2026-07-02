@@ -9,6 +9,7 @@
         <option name="modules">
           <set>
             <option value="$PROJECT_DIR$" />
+            <option value="$PROJECT_DIR$/strata-api" />
             <option value="$PROJECT_DIR$/strata-core" />
             <option value="$PROJECT_DIR$/strata-loader" />
           </set>

@@ -1,22 +1,15 @@
-// strata-api/build.gradle
-// This module is the public contract exposed to Plugin authors.
-// It must NOT depend on strata-loader.
+// strata-core/build.gradle
+// strata-core is the concrete implementation layer that builds on top of
+// strata-api. This is where engine systems such as rendering and physics
+// are expected to live, keeping strata-loader entirely decoupled from
+// game logic. Currently a scaffold — no concrete systems implemented yet.
 plugins {
     id 'java-library'
 }
 
 dependencies {
-    // Gson for JSON parsing of plugin manifests / registries
-    api 'com.google.code.gson:gson:2.10.1'
-
-    // ASM core — exposed as api so loader and plugins share the same version
-    api 'org.ow2.asm:asm:9.6'
-    api 'org.ow2.asm:asm-commons:9.6'
-    api 'org.ow2.asm:asm-tree:9.6'
-    api 'org.ow2.asm:asm-util:9.6'
-
-    // Log4j2 API only — implementation provided at runtime by loader
-    api 'org.apache.logging.log4j:log4j-api:2.22.1'
+    // strata-core implements the strata-api contract
+    api project(':strata-api')
 
     // JUnit 5 for unit tests
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'

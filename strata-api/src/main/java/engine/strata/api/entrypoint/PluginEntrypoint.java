@@ -1,4 +1,4 @@
-package engine.strata.core.api.entrypoint;
+package engine.strata.api.entrypoint;
 
 /**
  * Base marker interface for all plugin entrypoints.

@@ -1,4 +1,4 @@
-package engine.strata.core.api.registry;
+package engine.strata.api.registry;
 
 /**
  * Thrown when an {@link Identifier} is constructed with a namespace or path

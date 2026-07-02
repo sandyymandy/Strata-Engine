@@ -1,6 +1,6 @@
-package engine.strata.core.api.entrypoint;
+package engine.strata.api.entrypoint;
 
-import engine.strata.core.api.registry.Registry;
+import engine.strata.api.registry.Registry;
 
 /**
  * Invoked during <b>Phase 1 – Boot</b>, after the full plugin graph has been

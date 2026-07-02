@@ -1,4 +1,4 @@
-package engine.strata.core.api.registry;
+package engine.strata.api.registry;
 
 import java.util.Optional;
 import java.util.Set;
