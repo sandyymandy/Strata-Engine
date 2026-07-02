@@ -1,9 +1,10 @@
 package engine.strata.loader.addon;
 
 import engine.strata.loader.StrataBootException;
-import engine.strata.loader.instance.InstanceDirectory;
+import engine.strata.loader.instance.FileManager;
 import engine.strata.loader.plugin.PluginContainer;
 import engine.strata.loader.util.StrataLogger;
+import engine.strata.core.api.registry.Identifier;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
@@ -23,13 +24,17 @@ import java.util.jar.JarFile;
  * <p>Per the spec, each plugin may contain a maximum of one embedded Add-on,
  * declared via the {@code "embedded_addon"} field in {@code strata.plugin.json}.
  * This class is invoked during Phase 2 (Load) to extract those assets into the
- * instance temp directory so the Add-on loader can mount them alongside
+ * hidden temp directory so the Add-on loader can mount them alongside
  * externally installed ones.
  *
- * <p>Extraction path per plugin:
+ * <p>The extraction path for each plugin is derived from its {@link Identifier}
+ * via {@link FileManager#tempForIdentifier(String, Identifier)}, keeping the
+ * same namespacing convention used everywhere else in the engine:
  * <pre>
- * {@code <instance>/.temp/embedded/<plugin_id>/}
+ * {@code <instance>/.temp/embedded/<namespace>/<path>/}
  * </pre>
+ *
+ * <p>Requires {@link FileManager} to be initialised before calling.
  */
 public final class EmbeddedAddonExtractor {
 
@@ -46,12 +51,15 @@ public final class EmbeddedAddonExtractor {
      * Iterates all loaded plugins, extracts any embedded Add-on found, and
      * returns a list of {@link Path Paths} pointing to the extracted Add-on roots.
      *
-     * @param plugins  the fully loaded and ordered list of {@link PluginContainer PluginContainers}.
-     * @param instance the active {@link InstanceDirectory} (used for temp path resolution).
+     * <p>Each extraction destination is resolved via
+     * {@link FileManager#tempForIdentifier(String, Identifier)} using the plugin's
+     * own {@link Identifier}, so paths are always consistently namespaced.
+     *
+     * @param plugins the fully loaded and ordered list of {@link PluginContainer PluginContainers}.
      * @return an unmodifiable list of extracted Add-on root paths, in plugin load order.
      * @throws StrataBootException if extraction fails for any plugin.
      */
-    public static List<Path> extractAll(List<PluginContainer> plugins, InstanceDirectory instance) {
+    public static List<Path> extractAll(List<PluginContainer> plugins) {
         List<Path> extracted = new ArrayList<>();
 
         for (PluginContainer plugin : plugins) {
@@ -62,14 +70,13 @@ public final class EmbeddedAddonExtractor {
                 continue;
             }
 
-            Path destination = instance.temp()
-                .resolve(EMBEDDED_ROOT)
-                .resolve(plugin.meta().id());
+            Identifier pluginId   = Identifier.of(plugin.meta().id());
+            Path       destination = FileManager.INSTANCE.tempForIdentifier(EMBEDDED_ROOT, pluginId);
 
             extractAddon(plugin, addonPath, destination);
             extracted.add(destination);
             LOG.info("[EmbeddedAddonExtractor] - Extracted - Plugin '{}' add-on to {}.",
-                plugin.meta().id(), destination);
+                pluginId, destination);
         }
 
         LOG.info("[EmbeddedAddonExtractor] - Complete - Extracted {} embedded add-on(s).",
@@ -89,8 +96,8 @@ public final class EmbeddedAddonExtractor {
             boolean anyExtracted = false;
 
             while (entries.hasMoreElements()) {
-                JarEntry entry    = entries.nextElement();
-                String entryName  = entry.getName();
+                JarEntry entry   = entries.nextElement();
+                String entryName = entry.getName();
 
                 if (!entryName.startsWith(prefix) || entryName.equals(prefix)) continue;
 

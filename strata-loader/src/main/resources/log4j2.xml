@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!--
-    StrataEngine Log4j2 Configuration
-    Per spec §5.3: every stage of dependency resolution and Mixin application
-    MUST log its status.
--->
 <Configuration status="WARN" monitorInterval="30">
 
     <Properties>
-        <Property name="LOG_PATTERN">%d{HH:mm:ss.SSS} [%t] %-5level %logger{36} - %msg%n</Property>
+        <!--
+            Pattern: timestamp  [thread]  LEVEL  message
+            The [Component] - Status - Detail tags in each message already
+            identify the source, so the logger class name is intentionally omitted.
+        -->
+        <Property name="LOG_PATTERN">%d{HH:mm:ss.SSS} [%t] %-5level - %msg%n</Property>
         <Property name="LOG_DIR">logs</Property>
     </Properties>
 
     <Appenders>
-        <!-- Console — always active -->
+
         <Console name="Console" target="SYSTEM_OUT">
             <PatternLayout pattern="${LOG_PATTERN}"/>
         </Console>
 
-        <!-- Rolling file — keeps last 7 days of logs -->
+        <!-- Rolling file — keeps last 7 days, max 50 MB per file -->
         <RollingFile name="RollingFile"
                      fileName="${LOG_DIR}/strata.log"
                      filePattern="${LOG_DIR}/strata-%d{yyyy-MM-dd}-%i.log.gz">
@@ -29,7 +29,7 @@
             <DefaultRolloverStrategy max="7"/>
         </RollingFile>
 
-        <!-- Separate file for Mixin / ASM transformer output -->
+        <!-- Separate file for Mixin / ASM transformer noise -->
         <RollingFile name="MixinFile"
                      fileName="${LOG_DIR}/mixin.log"
                      filePattern="${LOG_DIR}/mixin-%d{yyyy-MM-dd}-%i.log.gz">
@@ -39,26 +39,29 @@
             </Policies>
             <DefaultRolloverStrategy max="3"/>
         </RollingFile>
+
     </Appenders>
 
     <Loggers>
-        <!-- Mixin subsystem at DEBUG so every transformation is visible -->
+
+        <!-- Mixin / ASM — routed to its own file and console at DEBUG -->
         <Logger name="org.spongepowered.asm" level="DEBUG" additivity="false">
             <AppenderRef ref="MixinFile"/>
             <AppenderRef ref="Console"/>
         </Logger>
 
-        <!-- StrataEngine root — DEBUG in engine, set to INFO for production -->
+        <!-- All StrataEngine classes — DEBUG during development -->
         <Logger name="engine.strata" level="DEBUG" additivity="false">
             <AppenderRef ref="Console"/>
             <AppenderRef ref="RollingFile"/>
         </Logger>
 
-        <!-- Root fallback -->
-        <Root level="INFO">
+        <!-- Root fallback — WARN to suppress third-party library chatter -->
+        <Root level="WARN">
             <AppenderRef ref="Console"/>
             <AppenderRef ref="RollingFile"/>
         </Root>
+
     </Loggers>
 
 </Configuration>

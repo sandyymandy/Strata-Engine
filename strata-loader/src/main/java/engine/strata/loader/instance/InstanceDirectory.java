@@ -21,6 +21,10 @@ import java.nio.file.Paths;
  *
  * <p>Every path can be overridden at launch via {@code --gameDir <path>}.
  * All paths use {@link java.nio.file.Path} — {@code java.io.File} is never used.
+ *
+ * <p>The {@code .temp} directory is marked hidden on all platforms. On Windows
+ * this requires an explicit {@code dos:hidden} attribute since the {@code .}
+ * prefix alone does not hide files on that OS.
  */
 public final class InstanceDirectory {
 
@@ -28,6 +32,8 @@ public final class InstanceDirectory {
 
     /** CLI argument key for overriding the instance root. */
     public static final String ARG_GAME_DIR = "--gameDir";
+
+    private static final String TEMP_DIR_NAME = ".temp";
 
     private final Path root;
 
@@ -90,23 +96,58 @@ public final class InstanceDirectory {
     /** @return directory containing engine and plugin configuration files. */
     public Path configs() { return root.resolve("configs"); }
 
-    /** @return temporary directory used for extracting embedded add-ons from plugin JARs. */
-    public Path temp()    { return root.resolve(".temp"); }
+    /**
+     * Returns the hidden temp directory used for transient operations such as
+     * extracting embedded add-ons from plugin JARs.
+     *
+     * <p>Hidden on all platforms — the {@code .} prefix covers Unix/macOS;
+     * the {@code dos:hidden} attribute is applied explicitly on Windows.
+     *
+     * @return the hidden {@code .temp} directory {@link Path}.
+     */
+    public Path temp()    { return root.resolve(TEMP_DIR_NAME); }
 
     // ===============================================================
     // Initialisation
     // ===============================================================
 
     private void createDirectories() {
-        for (Path dir : new Path[]{ root, games(), plugins(), addons(), saves(), configs(), temp() }) {
-            try {
-                Files.createDirectories(dir);
-            } catch (IOException e) {
-                throw new StrataBootException(
-                    "[InstanceDirectory] - Fatal - Failed to create directory: " + dir, e);
-            }
+        Path[] dirs = { root, games(), plugins(), addons(), saves(), configs() };
+        for (Path dir : dirs) {
+            createDir(dir, false);
         }
+        // Temp is created separately so we can mark it hidden.
+        createDir(temp(), true);
         LOG.info("[InstanceDirectory] - Ready - All instance directories verified.");
+    }
+
+    private void createDir(Path dir, boolean hidden) {
+        try {
+            boolean existed = Files.exists(dir);
+            Files.createDirectories(dir);
+
+            if (hidden && !existed) {
+                applyHiddenAttribute(dir);
+            }
+        } catch (IOException e) {
+            throw new StrataBootException(
+                "[InstanceDirectory] - Fatal - Failed to create directory: " + dir, e);
+        }
+    }
+
+    private static void applyHiddenAttribute(Path dir) {
+        // The '.' prefix handles Unix/macOS. On Windows we must set the attribute explicitly.
+        String os = System.getProperty("os.name", "").toLowerCase();
+        if (!os.contains("win")) return;
+
+        try {
+            Files.setAttribute(dir, "dos:hidden", true);
+            LOG.debug("[InstanceDirectory] - Hidden - Applied dos:hidden to: {}", dir);
+        } catch (IOException e) {
+            // Non-fatal — the directory still works, it just won't be visually hidden.
+            LOG.warn("[InstanceDirectory] - Warning - Could not apply dos:hidden to '{}': {}",
+                dir, e.getMessage());
+        }
     }
 
     // ===============================================================

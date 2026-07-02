@@ -26,9 +26,14 @@ public final class StrataMain {
      * @param args command-line arguments forwarded to {@link BootstrapEngine}.
      */
     public static void main(String[] args) {
-        LOG.info("╔══════════════════════════════════════");
-        LOG.info("║     StrataEngine Loader v{}", BuildInfo.VERSION);
-        LOG.info("╚══════════════════════════════════════");
+        /*
+         * Print the banner directly to stdout, bypassing Log4j2.
+         * Routing through LOG.info() prepends a full timestamp/level/logger
+         * prefix to each line, which breaks the box-drawing alignment.
+         */
+        System.out.println("╔══════════════════════════════════════════╗");
+        System.out.println("║    StrataEngine Loader v" + BuildInfo.VERSION + "         ║");
+        System.out.println("╚══════════════════════════════════════════╝");
 
         try {
             BootstrapEngine bootstrap = new BootstrapEngine(args);

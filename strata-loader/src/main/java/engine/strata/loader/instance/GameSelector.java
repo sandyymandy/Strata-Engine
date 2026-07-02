@@ -34,6 +34,8 @@ import java.util.stream.Stream;
  *   <li>If exactly one game is installed, it is selected automatically.</li>
  *   <li>Otherwise, a {@link StrataBootException} is thrown listing available ids.</li>
  * </ol>
+ *
+ * <p>Requires {@link FileManager} to be initialised before calling.
  */
 public final class GameSelector {
 
@@ -48,14 +50,14 @@ public final class GameSelector {
     // ===============================================================
 
     /**
-     * Scans the games directory and returns all discovered {@link GameManifest GameManifests}.
+     * Scans the games directory via {@link FileManager} and returns all
+     * discovered {@link GameManifest GameManifests}.
      *
-     * @param instance the active {@link InstanceDirectory}.
      * @return an unmodifiable list of discovered manifests; never empty.
      * @throws StrataBootException if no games are found or the directory cannot be read.
      */
-    public static List<GameManifest> discoverAll(InstanceDirectory instance) {
-        Path gamesDir = instance.games();
+    public static List<GameManifest> discoverAll() {
+        Path gamesDir = FileManager.INSTANCE.gamesDir();
         List<GameManifest> manifests = new ArrayList<>();
 
         try (Stream<Path> entries = Files.list(gamesDir)) {
@@ -96,7 +98,7 @@ public final class GameSelector {
      * Selects one {@link GameManifest} from the discovered list using CLI args
      * or auto-selection rules.
      *
-     * @param available the list returned by {@link #discoverAll}.
+     * @param available the list returned by {@link #discoverAll()}.
      * @param args      the raw command-line arguments.
      * @return the selected {@link GameManifest}.
      * @throws StrataBootException if selection is ambiguous and no {@code --game} arg was provided.

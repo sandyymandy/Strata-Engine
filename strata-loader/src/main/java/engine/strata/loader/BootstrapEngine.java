@@ -2,6 +2,7 @@ package engine.strata.loader;
 
 import engine.strata.loader.addon.EmbeddedAddonExtractor;
 import engine.strata.loader.classloader.KnotClassLoader;
+import engine.strata.loader.instance.FileManager;
 import engine.strata.loader.instance.GameSelector;
 import engine.strata.loader.instance.InstanceDirectory;
 import engine.strata.loader.mixin.MixinEngine;
@@ -22,8 +23,9 @@ import java.util.List;
  * Orchestrates the full three-phase boot sequence.
  *
  * <ul>
- *   <li><b>Phase 1 – Boot:</b> Resolve instance → select game → scan plugins
- *       → build DAG → init Mixin → load JARs → fire entrypoints.</li>
+ *   <li><b>Phase 1 – Boot:</b> Resolve instance → init {@link FileManager} →
+ *       select game → scan plugins → build DAG → init Mixin → load JARs
+ *       → fire entrypoints.</li>
  *   <li><b>Phase 2 – Load:</b> Extract embedded Add-ons from plugins, then
  *       signal the Base Plugin to mount all Add-ons in priority order.</li>
  *   <li><b>Phase 3 – Hot-Swap:</b> Runtime reload of Add-on data on demand
@@ -52,8 +54,8 @@ public final class BootstrapEngine {
      * any unrecoverable failure.
      */
     public void run() {
-        InstanceDirectory instance = phase1Boot();
-        phase2Load(instance);
+        phase1Boot();
+        phase2Load();
         LOG.info("[BootstrapEngine] - Complete - StrataEngine Loader boot finished.");
     }
 
@@ -61,20 +63,23 @@ public final class BootstrapEngine {
     // Phase 1 – Boot
     // ===============================================================
 
-    private InstanceDirectory phase1Boot() {
+    private void phase1Boot() {
         LOG.info("[BootstrapEngine] - Phase1 - Beginning Boot phase.");
 
-        // Resolve the instance directory (OS roaming default or --gameDir override).
+        // Resolve the instance directory (OS roaming default or --gameDir override)
+        // then immediately hand it to FileManager — all path access goes through
+        // FileManager from this point on.
         InstanceDirectory instance = InstanceDirectory.resolve(args);
+        FileManager.init(instance);
 
         // Discover all installed games and select one.
-        List<GameManifest> allGames = GameSelector.discoverAll(instance);
+        List<GameManifest> allGames = GameSelector.discoverAll();
         GameManifest manifest = GameSelector.select(allGames, args);
         LOG.info("[BootstrapEngine] - Phase1 - Selected game: '{}' ({})",
             manifest.gameName(), manifest.gameId());
 
         // Scan the instance /plugins directory for plugin JARs.
-        List<PluginContainer> discovered = PluginScanner.scan(instance.plugins());
+        List<PluginContainer> discovered = PluginScanner.scan(FileManager.INSTANCE.pluginsDir());
         LOG.info("[BootstrapEngine] - Phase1 - Discovered {} plugin(s).", discovered.size());
 
         // Build and resolve the dependency DAG — fail fast on cycles or missing deps.
@@ -116,26 +121,25 @@ public final class BootstrapEngine {
         RegistryManager.INSTANCE.freezeAll();
 
         LOG.info("[BootstrapEngine] - Phase1 - Boot phase complete.");
-        return instance;
     }
 
     // ===============================================================
     // Phase 2 – Load
     // ===============================================================
 
-    private void phase2Load(InstanceDirectory instance) {
+    private void phase2Load() {
         LOG.info("[BootstrapEngine] - Phase2 - Beginning Load phase.");
 
         KnotClassLoader knot = (KnotClassLoader) Thread.currentThread().getContextClassLoader();
         List<PluginContainer> ordered = knot.loadedPlugins();
-        List<Path> embeddedAddons = EmbeddedAddonExtractor.extractAll(ordered, instance);
+        List<Path> embeddedAddons = EmbeddedAddonExtractor.extractAll(ordered);
 
         if (!embeddedAddons.isEmpty()) {
             LOG.info("[BootstrapEngine] - Phase2 - {} embedded add-on(s) extracted and ready for mounting.",
                 embeddedAddons.size());
         }
 
-        /**
+        /*
          * Add-on mounting, JSON parsing, asset loading, and script compilation
          * are delegated to the Base Plugin via its Initialization entrypoint.
          * The Loader's responsibility ends at signalling this phase boundary.

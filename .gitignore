@@ -1,1 +1,7 @@
 /.gradle/
+/strata-core/build/
+/build/
+/strata-loader/build/
+/doc/
+/logs/
+/strata-engine.zip
