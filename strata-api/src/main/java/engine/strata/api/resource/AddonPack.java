@@ -15,7 +15,7 @@ import java.util.Set;
  * <pre>
  * {@code assets/<namespace>/<path>}
  * </pre>
- * which maps directly to {@code "assets/" + identifier.toAssetBase()}.
+ * which maps directly to {@code id.getResourcePath("assets")}.
  *
  * <p>Packs are never extracted — all access is via streaming {@link InputStream}.
  * The {@link ResourceManager} holds an ordered list of packs and returns the

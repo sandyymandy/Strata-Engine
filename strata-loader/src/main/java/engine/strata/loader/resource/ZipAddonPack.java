@@ -33,8 +33,6 @@ import java.util.zip.ZipFile;
  */
 public final class ZipAddonPack implements AddonPack {
 
-    private static final String ASSET_PREFIX = "assets/";
-
     private final String  packName;
     private final ZipFile zipFile;
 
@@ -77,8 +75,8 @@ public final class ZipAddonPack implements AddonPack {
         Set<Identifier> result = new HashSet<>();
         zipFile.entries().asIterator().forEachRemaining(entry -> {
             String name = entry.getName();
-            if (!entry.isDirectory() && name.startsWith(ASSET_PREFIX)) {
-                parseIdentifier(name.substring(ASSET_PREFIX.length())).ifPresent(result::add);
+            if (!entry.isDirectory() && name.startsWith("assets/")) {
+                parseIdentifier(name.substring("assets/".length())).ifPresent(result::add);
             }
         });
         return Collections.unmodifiableSet(result);
@@ -98,7 +96,7 @@ public final class ZipAddonPack implements AddonPack {
      * {@code assets/<namespace>/<path>}.
      */
     private static String toEntryPath(Identifier id) {
-        return ASSET_PREFIX + id.namespace + "/" + id.path;
+        return id.getResourcePath("assets");
     }
 
     /**

@@ -68,7 +68,7 @@ public interface FileManager {
 
     /**
      * Returns the root directory for a specific installed game, resolved from
-     * its {@link Identifier} via {@link Identifier#toAssetBase()}.
+     * its {@link Identifier} via @{link Identifier#toPath()}.
      *
      * <p>Example: {@code Identifier.of("my_studio:demo")} →
      * {@code games/my_studio/demo/}.
@@ -148,7 +148,7 @@ public interface FileManager {
 
     /**
      * Returns the save directory for a specific game, namespaced by its
-     * {@link Identifier} via {@link Identifier#toAssetBase()}.
+     * {@link Identifier} via @{link Identifier#toPath()}.
      *
      * <p>Example: {@code Identifier.of("my_studio:demo")} →
      * {@code saves/my_studio/demo/}.
@@ -223,7 +223,7 @@ public interface FileManager {
 
     /**
      * Returns a temp subdirectory scoped to a specific category and resource
-     * {@link Identifier}, using {@link Identifier#toAssetBase()} to derive
+     * {@link Identifier}, using @{link Identifier#toPath()} to derive
      * the path — mirroring the namespacing convention used everywhere else.
      *
      * <p>Example: {@code tempForIdentifier("cache", Identifier.of("my_plugin:core"))}

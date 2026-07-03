@@ -250,8 +250,33 @@ public final class Identifier {
     @Override
     public String toString() { return namespace + ":" + path; }
 
-    /** @return this identifier as {@code "namespace/path"}, useful for asset folder structures. */
-    public String toAssetBase() { return namespace + "/" + path; }
+    /**
+     * Returns this identifier as {@code "namespace/path"}.
+     *
+     * <p>Produces the namespaced sub-path used when constructing directory
+     * structures where namespace and path are separated by {@code /} rather
+     * than {@code :}.
+     *
+     * @return this identifier as {@code "namespace/path"}.
+     */
+    public String toPath() { return namespace + "/" + path; }
+
+    /**
+     * Returns a full resource path by prepending {@code base} to this
+     * identifier's {@code namespace/path} form.
+     *
+     * <p>This is the primary method for building namespaced resource paths.
+     * Examples:
+     * <pre>{@code
+     * Identifier id = Identifier.of("strata", "textures/entities/cow.png");
+     * id.getResourcePath("assets") // → "assets/strata/textures/entities/cow.png"
+     * id.getResourcePath("data")   // → "data/strata/textures/entities/cow.png"
+     * }</pre>
+     *
+     * @param base the root directory prefix (e.g. {@code "assets"}, {@code "data"}).
+     * @return the full path string {@code "<base>/<namespace>/<path>"}.
+     */
+    public String getResourcePath(String base) { return base + "/" + toPath(); }
 
     // ===============================================================
     // Equality

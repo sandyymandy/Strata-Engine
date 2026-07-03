@@ -18,7 +18,7 @@ import java.util.zip.ZipFile;
  * streaming them directly without copying to a temp directory.
  *
  * <p>The embedded addon's root inside the JAR is specified at construction
- * via an {@link Identifier} whose {@link Identifier#toAssetBase()} form
+ * via an {@link Identifier} whose @{link Identifier#toPath()} form
  * ({@code namespace/path}) becomes the in-JAR directory prefix. Only entries
  * under that prefix that also contain an {@code assets/} sub-structure are
  * exposed.
@@ -32,8 +32,6 @@ import java.util.zip.ZipFile;
  */
 public final class JarAddonPack implements AddonPack {
 
-    private static final String ASSET_SEGMENT = "assets/";
-
     private final String  packName;
     private final ZipFile jarFile;
     private final String  jarPrefix;
@@ -44,7 +42,7 @@ public final class JarAddonPack implements AddonPack {
 
     /**
      * Opens a plugin JAR and mounts the embedded addon rooted at
-     * {@code addonId.toAssetBase() + "/"} inside it.
+     * {@code addonId.toPath() + "/"} inside it.
      *
      * @param jarPath  the path to the plugin JAR file.
      * @param addonId  the {@link Identifier} declaring the embedded addon root.
@@ -54,7 +52,7 @@ public final class JarAddonPack implements AddonPack {
     public JarAddonPack(Path jarPath, Identifier addonId, String pluginId) throws IOException {
         this.packName  = pluginId + " (embedded: " + addonId + ")";
         this.jarFile   = new ZipFile(jarPath.toFile());
-        String base    = addonId.toAssetBase();
+        String base    = addonId.toPath();
         this.jarPrefix = base.endsWith("/") ? base : base + "/";
     }
 
@@ -80,7 +78,7 @@ public final class JarAddonPack implements AddonPack {
     @Override
     public Set<Identifier> listAssets() {
         Set<Identifier> result = new HashSet<>();
-        String fullPrefix = jarPrefix + ASSET_SEGMENT;
+        String fullPrefix = jarPrefix + "assets/";
 
         jarFile.entries().asIterator().forEachRemaining(entry -> {
             if (entry.isDirectory()) return;
@@ -114,6 +112,6 @@ public final class JarAddonPack implements AddonPack {
      * {@code <jarPrefix>assets/<namespace>/<path>}.
      */
     private String toEntryPath(Identifier id) {
-        return jarPrefix + ASSET_SEGMENT + id.namespace + "/" + id.path;
+        return jarPrefix + id.getResourcePath("assets");
     }
 }

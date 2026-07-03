@@ -2,7 +2,6 @@ package engine.strata.loader.instance;
 
 import engine.strata.loader.StrataBootException;
 import engine.strata.loader.plugin.GameManifest;
-import engine.strata.loader.resource.GameZipView;
 import engine.strata.loader.util.StrataLogger;
 import org.apache.logging.log4j.Logger;
 

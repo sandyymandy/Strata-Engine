@@ -31,8 +31,6 @@ import java.util.stream.Stream;
  */
 public final class FolderAddonPack implements AddonPack {
 
-    private static final String ASSET_PREFIX = "assets";
-
     private final String packName;
     private final Path   root;
 
@@ -69,7 +67,7 @@ public final class FolderAddonPack implements AddonPack {
 
     @Override
     public Set<Identifier> listAssets() throws IOException {
-        Path assetsDir = root.resolve(ASSET_PREFIX);
+        Path assetsDir = root.resolve("assets");
         if (!Files.isDirectory(assetsDir)) return Set.of();
 
         Set<Identifier> result = new HashSet<>();
@@ -99,6 +97,6 @@ public final class FolderAddonPack implements AddonPack {
     // ===============================================================
 
     private Path toPath(Identifier id) {
-        return root.resolve(ASSET_PREFIX).resolve(id.namespace).resolve(id.path);
+        return root.resolve(id.getResourcePath("assets"));
     }
 }

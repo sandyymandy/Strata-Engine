@@ -27,7 +27,7 @@ import java.util.Map;
  * <p>{@code embedded_addon} is parsed into an {@link Identifier} for
  * consistency with the engine's resource-naming conventions, rather than
  * being kept as a raw in-JAR path string. The identifier's
- * {@link Identifier#toAssetBase()} form (or a directly-supplied path-style
+ * @{link Identifier#toPath()} form (or a directly-supplied path-style
  * value) is what {@link engine.strata.loader.resource.JarAddonPack}
  * resolves to find the actual files inside the JAR.
  *

@@ -51,7 +51,7 @@ public final class LocalFileManager implements FileManager {
 
     @Override
     public Path gameDir(Identifier gameId) {
-        return instance.games().resolve(gameId.toAssetBase());
+        return instance.games().resolve(gameId.toPath());
     }
 
     @Override
@@ -116,14 +116,14 @@ public final class LocalFileManager implements FileManager {
 
     @Override
     public Path savesForGame(Identifier gameId) {
-        return instance.saves().resolve(gameId.toAssetBase());
+        return instance.saves().resolve(gameId.toPath());
     }
 
     @Override
     public List<Path> saveSlots(Identifier gameId) {
         Path saveDir = savesForGame(gameId);
         if (!Files.exists(saveDir)) return List.of();
-        return listDirectories(saveDir, "saves/" + gameId.toAssetBase());
+        return listDirectories(saveDir, "saves/" + gameId.toPath());
     }
 
     // ===============================================================
@@ -140,7 +140,7 @@ public final class LocalFileManager implements FileManager {
 
     @Override
     public Path pluginConfig(Identifier pluginId, String filename) {
-        return instance.configs().resolve(pluginId.toAssetBase()).resolve(filename);
+        return instance.configs().resolve(pluginId.toPath()).resolve(filename);
     }
 
     // ===============================================================
@@ -157,7 +157,7 @@ public final class LocalFileManager implements FileManager {
 
     @Override
     public Path tempForIdentifier(String category, Identifier id) {
-        return instance.temp().resolve(category).resolve(id.toAssetBase());
+        return instance.temp().resolve(category).resolve(id.toPath());
     }
 
     // ===============================================================
