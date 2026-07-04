@@ -11,14 +11,18 @@ import engine.helios.rendering.frame.GeometrySubmitter;
 import engine.helios.rendering.light.SceneLighting;
 import engine.helios.rendering.mesh.GpuMesh;
 import engine.helios.rendering.mesh.MeshData;
+import engine.helios.rendering.shader.ShaderCompilerCache;
 import engine.helios.rendering.shader.ShaderSourceProvider;
+import engine.helios.rendering.shader.ShaderStage;
 import engine.helios.util.HeliosLog;
 import engine.helios.util.RenderInitException;
+import engine.strata.api.registry.Identifier;
 import engine.strata.api.resource.ResourceManager;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.*;
 
 import java.nio.IntBuffer;
+import java.nio.file.Path;
 
 import static engine.helios.backend.vulkan.VkCheck.check;
 import static org.lwjgl.system.MemoryStack.stackPush;
@@ -65,6 +69,7 @@ public final class VulkanBackend implements RenderBackend {
     private GBuffer gBuffer;
     private VulkanShaderModules shaderModules;
     private ShaderSourceProvider shaderSources;
+    private ShaderCompilerCache shaderCompilerCache;
 
     private FrameSync[] frames;
     private int currentFrame = 0;
@@ -73,19 +78,27 @@ public final class VulkanBackend implements RenderBackend {
     private final DrawList drawList = new DrawList();
 
     private final ResourceManager resources;
+    private final Path shaderCacheDirectory;
 
     // ===============================================================
     // Construction
     // ===============================================================
 
     /**
-     * Creates a backend bound to the engine's addon resource manager, from which
-     * all shader SPIR-V is streamed.
+     * Creates a backend bound to the engine's addon resource manager and a
+     * runtime shader-compilation cache directory.
      *
-     * @param resources the addon virtual filesystem.
+     * @param resources             the addon virtual filesystem, the source of
+     *                              all shader SPIR-V and GLSL assets.
+     * @param shaderCacheDirectory  the directory runtime-compiled SPIR-V is
+     *                              cached under; the caller resolves this path
+     *                              dynamically (e.g. an instance-scoped cache
+     *                              subdirectory) per the file-system separation
+     *                              directive &mdash; this class never hardcodes it.
      */
-    public VulkanBackend(ResourceManager resources) {
+    public VulkanBackend(ResourceManager resources, Path shaderCacheDirectory) {
         this.resources = resources;
+        this.shaderCacheDirectory = shaderCacheDirectory;
     }
 
     // ===============================================================
@@ -103,7 +116,8 @@ public final class VulkanBackend implements RenderBackend {
         this.gBuffer = new GBuffer(device, swapchain.width(), swapchain.height());
 
         this.shaderSources = new ShaderSourceProvider(resources);
-        this.shaderModules = new VulkanShaderModules(device, shaderSources);
+        this.shaderCompilerCache = new ShaderCompilerCache(shaderCacheDirectory);
+        this.shaderModules = new VulkanShaderModules(device, shaderSources, shaderCompilerCache);
 
         this.frames = new FrameSync[config.framesInFlight()];
         for (int i = 0; i < frames.length; i++) {
@@ -128,6 +142,9 @@ public final class VulkanBackend implements RenderBackend {
         device.destroy();
         instance.destroy();
         surface.destroy();
+        if (shaderCompilerCache != null) {
+            shaderCompilerCache.close();
+        }
         LOG.status("Shutdown", "Vulkan deferred backend torn down");
     }
 
@@ -166,25 +183,26 @@ public final class VulkanBackend implements RenderBackend {
 
     private void validatePackAvailable(ShaderPack pack) {
         requireSpirv(pack, pack.geometry().vertex(),
-                engine.helios.rendering.shader.ShaderStage.VERTEX, "geometry");
+                ShaderStage.VERTEX, "geometry");
         requireSpirv(pack, pack.geometry().fragment(),
-                engine.helios.rendering.shader.ShaderStage.FRAGMENT, "geometry");
+                ShaderStage.FRAGMENT, "geometry");
         requireSpirv(pack, pack.lighting().fragment(),
-                engine.helios.rendering.shader.ShaderStage.FRAGMENT, "lighting");
+                ShaderStage.FRAGMENT, "lighting");
         requireSpirv(pack, pack.present().fragment(),
-                engine.helios.rendering.shader.ShaderStage.FRAGMENT, "present");
+                ShaderStage.FRAGMENT, "present");
     }
 
     private void requireSpirv(ShaderPack pack,
-                              engine.strata.api.registry.Identifier id,
-                              engine.helios.rendering.shader.ShaderStage stage,
+                              Identifier id,
+                              ShaderStage stage,
                               String slot) {
-        if (!shaderSources.hasSpirv(id, stage)) {
+        if (!shaderSources.hasSource(id, stage)) {
             throw new RenderInitException(
                     "[Vulkan] - Error - Shader pack '" + pack.name() + "' is missing "
-                            + slot + " " + stage + " SPIR-V for " + id
-                            + "; ensure the addon ships assets/<ns>/shaders/"
-                            + id.getPath() + stage.suffix() + ".spv");
+                            + slot + " " + stage + " source for " + id
+                            + "; ship either shaders/<ns>/" + id.getPath() + stage.suffix()
+                            + " (compiled at runtime and cached) or shaders/<ns>/"
+                            + id.getPath() + stage.suffix() + ".spv (precompiled)");
         }
     }
 

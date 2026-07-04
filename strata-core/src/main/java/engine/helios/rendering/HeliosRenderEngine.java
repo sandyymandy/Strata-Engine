@@ -15,6 +15,8 @@ import engine.helios.util.HeliosLog;
 import engine.helios.util.RenderInitException;
 import engine.strata.api.resource.ResourceManager;
 
+import java.nio.file.Path;
+
 // ===============================================================
 // HeliosRenderEngine
 // ===============================================================
@@ -37,7 +39,9 @@ import engine.strata.api.resource.ResourceManager;
  * <p>Typical lifecycle, driven from the Base Plugin's load phase:
  * <pre>{@code
  * HeliosRenderEngine engine = HeliosRenderEngine.create(
- *         RenderEngineConfig.windowed("StrataEngine", 1280, 720), resources);
+ *         RenderEngineConfig.windowed("StrataEngine", 1280, 720),
+ *         resources,
+ *         instanceRoot.resolve(".cache").resolve("shaders"));
  * engine.useShaderPack(ShaderPack.DEFAULT);
  * GpuMesh mesh = engine.uploadMesh(meshData);
  * while (!engine.shouldClose()) {
@@ -76,15 +80,22 @@ public final class HeliosRenderEngine {
      *
      * <p>The surface implementation is chosen from {@link RenderEngineConfig#api()},
      * the Vulkan backend is created against the shared addon
-     * {@link ResourceManager} (the source of all streamed shader SPIR-V), and the
-     * device/swapchain/G-buffer are brought up before this returns. Any failure
-     * along the way fails fast with a {@link RenderInitException}.
+     * {@link ResourceManager} (the source of all shader and texture assets) and a
+     * runtime shader-compilation cache directory, and the device/swapchain/
+     * G-buffer are brought up before this returns. Any failure along the way
+     * fails fast with a {@link RenderInitException}.
      *
-     * @param config    the engine configuration.
-     * @param resources the addon virtual filesystem used for shader/texture streaming.
+     * @param config               the engine configuration.
+     * @param resources            the addon virtual filesystem used for shader/texture streaming.
+     * @param shaderCacheDirectory the directory runtime-compiled SPIR-V is cached under; the
+     *                             caller resolves this dynamically (e.g. an instance-scoped
+     *                             cache subdirectory) via its own context-bound file system,
+     *                             per the engine's file-system separation directive.
      * @return a ready-to-drive render engine.
      */
-    public static HeliosRenderEngine create(RenderEngineConfig config, ResourceManager resources) {
+    public static HeliosRenderEngine create(RenderEngineConfig config,
+                                            ResourceManager resources,
+                                            Path shaderCacheDirectory) {
         if (config == null) {
             throw new RenderInitException(
                     "[Engine] - Error - RenderEngineConfig must not be null");
@@ -94,9 +105,14 @@ public final class HeliosRenderEngine {
                     "[Engine] - Error - A ResourceManager is required so Helios can stream "
                             + "shader and texture assets from the addon virtual filesystem");
         }
+        if (shaderCacheDirectory == null) {
+            throw new RenderInitException(
+                    "[Engine] - Error - A shader cache directory Path is required so "
+                            + "runtime-compiled GLSL shader packs can be cached across frames");
+        }
 
         RenderSurface surface = createSurface(config);
-        RenderBackend backend = new VulkanBackend(resources);
+        RenderBackend backend = new VulkanBackend(resources, shaderCacheDirectory);
         backend.initialize(config, surface);
 
         LOG.status("Ready", "Helios render engine created via {}", config.api());

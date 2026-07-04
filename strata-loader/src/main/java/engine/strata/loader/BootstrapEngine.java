@@ -2,6 +2,9 @@ package engine.strata.loader;
 
 import engine.strata.api.entrypoint.InitializationEntrypoint;
 import engine.strata.api.entrypoint.PreLaunchEntrypoint;
+import engine.strata.api.resource.AddonPackFactory;
+import engine.strata.api.resource.ResourceManager;
+import engine.strata.api.resource.ResourceProvider;
 import engine.strata.loader.classloader.KnotClassLoader;
 import engine.strata.loader.instance.FileManagerContext;
 import engine.strata.loader.instance.GameZipInstaller;
@@ -13,11 +16,7 @@ import engine.strata.loader.plugin.PluginContainer;
 import engine.strata.loader.plugin.PluginGraph;
 import engine.strata.loader.plugin.PluginScanner;
 import engine.strata.loader.registry.RegistryManager;
-import engine.strata.loader.resource.EngineResourceManager;
-import engine.strata.loader.resource.FolderAddonPack;
 import engine.strata.loader.resource.GameZipView;
-import engine.strata.loader.resource.JarAddonPack;
-import engine.strata.loader.resource.ZipAddonPack;
 import engine.strata.loader.util.StrataLogger;
 import org.apache.logging.log4j.Logger;
 
@@ -45,7 +44,7 @@ import java.util.List;
  *       provision missing plugins/addons from the game zip → scan plugins →
  *       build dependency DAG → init Mixin → load JARs via
  *       {@link KnotClassLoader} → fire entrypoints → freeze registries.</li>
- *   <li><b>Phase 2 – Load:</b> Build the virtual {@link EngineResourceManager}
+ *   <li><b>Phase 2 – Load:</b> Build the virtual {@code ResourceManager}
  *       by mounting all addon sources in priority order. No files are extracted —
  *       everything is streamed directly from zips, folders, or plugin JARs.</li>
  *   <li><b>Phase 3 – Hot-Swap:</b> Unloads all packs and re-executes Phase 2.
@@ -164,7 +163,7 @@ public final class BootstrapEngine {
     // ===============================================================
 
     /**
-     * Builds the virtual {@link EngineResourceManager} by mounting all addon
+     * Builds the virtual {@code ResourceManager} by mounting all addon
      * sources in priority order. No extraction occurs — every addon is streamed
      * from its source (zip on disk, unpacked folder, or plugin JAR entry).
      *
@@ -177,10 +176,17 @@ public final class BootstrapEngine {
     private void phase2Load() {
         LOG.info("[BootstrapEngine] - Phase2 - Beginning Load phase.");
 
-        EngineResourceManager rm = EngineResourceManager.INSTANCE;
+        /*
+         * The robust streaming resource system lives in strata-core. Core
+         * installs it into the API-level ResourceProvider as it comes online;
+         * the Loader retrieves it here through the interface and mounts the
+         * addon sources it discovered, never referencing a concrete Core class.
+         */
+        ResourceManager rm = ResourceProvider.resourceManager();
+        AddonPackFactory packFactory = ResourceProvider.addonPackFactory();
 
-        mountExternalAddons(rm);
-        mountEmbeddedAddons(rm);
+        mountExternalAddons(rm, packFactory);
+        mountEmbeddedAddons(rm, packFactory);
 
         LOG.info("[BootstrapEngine] - Phase2 - Virtual filesystem ready. {} pack(s) mounted.",
             rm.packs().size());
@@ -199,7 +205,7 @@ public final class BootstrapEngine {
     public void hotSwapReload() {
         LOG.info("[BootstrapEngine] - HotSwap - Reloading addon packs.");
         try {
-            EngineResourceManager.INSTANCE.unloadAll();
+            ResourceProvider.resourceManager().unloadAll();
         } catch (IOException e) {
             LOG.warn("[BootstrapEngine] - HotSwap - Error during unload: {}", e.getMessage());
         }
@@ -211,7 +217,7 @@ public final class BootstrapEngine {
     // Addon Mounting Helpers
     // ===============================================================
 
-    private void mountExternalAddons(EngineResourceManager rm) {
+    private void mountExternalAddons(ResourceManager rm, AddonPackFactory packFactory) {
         for (String addonName : activeManifest.requiredAddons()) {
             Path addonPath = FileManagerContext.get().addonsDir().resolve(addonName);
 
@@ -224,10 +230,10 @@ public final class BootstrapEngine {
 
             try {
                 if (Files.isRegularFile(addonPath) && addonName.endsWith(".zip")) {
-                    rm.addPack(new ZipAddonPack(addonPath));
+                    rm.addPack(packFactory.fromZip(addonPath));
                     LOG.info("[BootstrapEngine] - Phase2 - Mounted zip addon: {}", addonName);
                 } else if (Files.isDirectory(addonPath)) {
-                    rm.addPack(new FolderAddonPack(addonPath));
+                    rm.addPack(packFactory.fromFolder(addonPath));
                     LOG.info("[BootstrapEngine] - Phase2 - Mounted folder addon: {}", addonName);
                 } else {
                     LOG.warn("[BootstrapEngine] - Phase2 - Skipped unrecognised addon entry: {}",
@@ -240,15 +246,14 @@ public final class BootstrapEngine {
         }
     }
 
-    private void mountEmbeddedAddons(EngineResourceManager rm) {
+    private void mountEmbeddedAddons(ResourceManager rm, AddonPackFactory packFactory) {
         for (PluginContainer plugin : loadedPlugins) {
             var addonId = plugin.meta().embeddedAddonId();
             if (addonId == null) continue;
 
             try {
-                JarAddonPack pack = new JarAddonPack(
-                    plugin.jarPath(), addonId, plugin.id().toString());
-                rm.addPack(pack);
+                rm.addPack(packFactory.fromJar(
+                    plugin.jarPath(), addonId, plugin.id().toString()));
                 LOG.info("[BootstrapEngine] - Phase2 - Mounted embedded addon '{}' from plugin '{}'.",
                     addonId, plugin.id());
             } catch (IOException e) {

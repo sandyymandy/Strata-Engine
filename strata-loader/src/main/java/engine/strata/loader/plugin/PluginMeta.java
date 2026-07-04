@@ -28,7 +28,7 @@ import java.util.Map;
  * consistency with the engine's resource-naming conventions, rather than
  * being kept as a raw in-JAR path string. The identifier's
  * @{link Identifier#toPath()} form (or a directly-supplied path-style
- * value) is what {@link engine.strata.loader.resource.JarAddonPack}
+ * value) is what Core's embedded-addon pack ({@code JarAddonPack})
  * resolves to find the actual files inside the JAR.
  *
  * <p>Example descriptor:

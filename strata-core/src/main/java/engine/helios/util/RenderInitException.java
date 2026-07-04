@@ -21,6 +21,8 @@ package engine.helios.util;
  */
 public class RenderInitException extends RuntimeException {
 
+    private static final long serialVersionUID = 1L;
+
     public RenderInitException(String message) {
         super(message);
     }

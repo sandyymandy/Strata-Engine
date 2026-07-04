@@ -1,4 +1,4 @@
-package engine.strata.loader.resource;
+package engine.strata.core.resource;
 
 import engine.strata.api.registry.Identifier;
 import engine.strata.api.resource.AddonPack;
@@ -19,7 +19,7 @@ import java.util.zip.ZipFile;
  * <p>The zip is opened once on construction and kept open for the lifetime
  * of the pack session — assets are streamed directly from it with no
  * extraction. {@link #close()} must be called when the pack is no longer
- * needed (handled automatically by {@link engine.strata.loader.resource.EngineResourceManager}).
+ * needed (handled automatically by {@link engine.strata.core.resource.EngineResourceManager}).
  *
  * <p>Expected zip layout:
  * <pre>
@@ -60,12 +60,22 @@ public final class ZipAddonPack implements AddonPack {
 
     @Override
     public boolean contains(Identifier id) {
-        return zipFile.getEntry(toEntryPath(id)) != null;
+        return zipFile.getEntry(toEntryPath("assets", id)) != null;
     }
 
     @Override
     public Optional<InputStream> open(Identifier id) throws IOException {
-        ZipEntry entry = zipFile.getEntry(toEntryPath(id));
+        return openResource("assets", id);
+    }
+
+    @Override
+    public boolean containsResource(String base, Identifier id) {
+        return zipFile.getEntry(toEntryPath(base, id)) != null;
+    }
+
+    @Override
+    public Optional<InputStream> openResource(String base, Identifier id) throws IOException {
+        ZipEntry entry = zipFile.getEntry(toEntryPath(base, id));
         if (entry == null) return Optional.empty();
         return Optional.of(zipFile.getInputStream(entry));
     }
@@ -92,11 +102,16 @@ public final class ZipAddonPack implements AddonPack {
     // ===============================================================
 
     /**
-     * Converts an {@link Identifier} to its canonical asset entry path:
-     * {@code assets/<namespace>/<path>}.
+     * Converts an {@link Identifier} to its canonical entry path under an
+     * arbitrary base root: {@code <base>/<namespace>/<path>}, via
+     * {@link Identifier#getResourcePath(String)}.
+     *
+     * @param base the top-level root segment (e.g. {@code "assets"} or {@code "shaders"}).
+     * @param id   the resource identifier.
+     * @return the zip entry path for the resource.
      */
-    private static String toEntryPath(Identifier id) {
-        return id.getResourcePath("assets");
+    private static String toEntryPath(String base, Identifier id) {
+        return id.getResourcePath(base);
     }
 
     /**

@@ -28,13 +28,14 @@ import java.util.Optional;
  *
  * <p>Example:
  * <pre>{@code
- * InputStream data = EngineResourceManager.INSTANCE
+ * InputStream data = ResourceProvider.resourceManager()
  *     .getAsset(Identifier.of("strata", "textures/entities/cow.png"))
  *     .orElseThrow(() -> new RuntimeException("missing asset"));
  * }</pre>
  *
- * <p>The instance is populated during Phase 2 (Load) by the Base Plugin
- * and is available for read access throughout the game session.
+ * <p>The concrete implementation lives in {@code strata-core} and is published
+ * through {@link ResourceProvider}; it is populated during Phase 2 (Load) and
+ * available for read access throughout the game session.
  */
 public interface ResourceManager {
 
@@ -64,6 +65,45 @@ public interface ResourceManager {
      */
     boolean hasAsset(Identifier id);
 
+    // ===============================================================
+    // Base-Rooted Resource Lookup
+    // ===============================================================
+
+    /**
+     * Returns an open {@link InputStream} for a resource under an arbitrary
+     * top-level base root, taking the first pack in priority order that
+     * contains it.
+     *
+     * <p>Where {@link #getAsset(Identifier)} is fixed to the {@code assets} root
+     * ({@code assets/<namespace>/<path>}), this resolves
+     * {@code id.getResourcePath(base)} instead ({@code <base>/<namespace>/<path>}),
+     * letting a subsystem address its own parallel root. For example the render
+     * engine streams shaders from {@code shaders/<namespace>/<path>} via
+     * {@code getResource("shaders", id)} rather than nesting them under
+     * {@code assets/}.
+     *
+     * <p>The caller is responsible for closing the returned stream. The same
+     * priority-order override rules as {@link #getAsset(Identifier)} apply: the
+     * earliest pack containing the resource wins.
+     *
+     * @param base the top-level root segment, e.g. {@code "assets"} or {@code "shaders"}.
+     * @param id   the resource {@link Identifier}.
+     * @return an {@link Optional} containing an open stream, or empty if no
+     *         loaded pack contains the resource.
+     * @throws IOException if a pack's underlying source cannot be read.
+     */
+    Optional<InputStream> getResource(String base, Identifier id) throws IOException;
+
+    /**
+     * Returns {@code true} if at least one loaded pack contains a resource for
+     * the given base root and {@link Identifier}.
+     *
+     * @param base the top-level root segment, e.g. {@code "assets"} or {@code "shaders"}.
+     * @param id   the resource {@link Identifier}.
+     * @return {@code true} if the resource exists in any pack.
+     */
+    boolean hasResource(String base, Identifier id);
+
     /**
      * Returns the name of the highest-priority pack that contains the given
      * asset, or {@link Optional#empty()} if none do. Useful for debugging
@@ -85,6 +125,23 @@ public interface ResourceManager {
      * @return an unmodifiable ordered list of packs.
      */
     List<AddonPack> packs();
+
+    /**
+     * Adds a pack to the end of the priority list (lowest priority among those
+     * already added). Callers mounting packs from highest to lowest priority use
+     * this for each successive pack.
+     *
+     * @param pack the {@link AddonPack} to add.
+     */
+    void addPack(AddonPack pack);
+
+    /**
+     * Inserts a pack at the front of the priority list (highest priority),
+     * overriding everything already loaded.
+     *
+     * @param pack the {@link AddonPack} to prepend.
+     */
+    void addPackFirst(AddonPack pack);
 
     /**
      * Closes all loaded packs and clears the pack list, ready for a

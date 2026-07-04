@@ -64,6 +64,43 @@ public interface AddonPack {
      */
     Optional<InputStream> open(Identifier id) throws IOException;
 
+    // ===============================================================
+    // Base-Rooted Resource Access
+    // ===============================================================
+
+    /**
+     * Returns {@code true} if this pack contains a resource under an arbitrary
+     * top-level base root, i.e. if the entry {@code id.getResourcePath(base)}
+     * (which expands to {@code <base>/<namespace>/<path>}) exists inside it.
+     *
+     * <p>This generalizes {@link #contains(Identifier)}, which is fixed to the
+     * {@code assets} root, so subsystems can address parallel roots such as
+     * {@code shaders/<namespace>/<path>} without forcing everything under
+     * {@code assets/}. Implementations must resolve the entry using
+     * {@link Identifier#getResourcePath(String)} so the layout stays consistent
+     * across every pack backing (folder, {@code .zip}, or in-JAR directory).
+     *
+     * @param base the top-level root segment, e.g. {@code "assets"} or {@code "shaders"}.
+     * @param id   the resource identifier.
+     * @return {@code true} if the resource exists in this pack.
+     */
+    boolean containsResource(String base, Identifier id);
+
+    /**
+     * Opens a stream to the raw bytes of a resource under an arbitrary top-level
+     * base root ({@code <base>/<namespace>/<path>}).
+     *
+     * <p>This is the base-aware generalization of {@link #open(Identifier)}. The
+     * caller is responsible for closing the returned stream.
+     *
+     * @param base the top-level root segment, e.g. {@code "assets"} or {@code "shaders"}.
+     * @param id   the resource identifier.
+     * @return an {@link Optional} containing an open {@link InputStream},
+     *         or empty if the resource does not exist in this pack.
+     * @throws IOException if the underlying source cannot be read.
+     */
+    Optional<InputStream> openResource(String base, Identifier id) throws IOException;
+
     /**
      * Returns an immutable set of all asset {@link Identifier Identifiers}
      * present in this pack. Used by the {@link ResourceManager} for enumeration

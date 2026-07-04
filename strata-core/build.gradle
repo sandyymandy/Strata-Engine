@@ -45,6 +45,9 @@ dependencies {
     implementation 'org.lwjgl:lwjgl-vulkan'
     implementation 'org.lwjgl:lwjgl-glfw'
     implementation 'org.lwjgl:lwjgl-stb'
+    // shaderc — runtime GLSL -> SPIR-V compilation, backing ShaderCompilerCache
+    // so addon shader packs can ship plain .vert/.frag text with no build step.
+    implementation 'org.lwjgl:lwjgl-shaderc'
 
     // Native binaries for the detected platform. Note: lwjgl-vulkan ships
     // natives only on macOS (MoltenVK); Windows/Linux use the system Vulkan
@@ -52,6 +55,7 @@ dependencies {
     runtimeOnly "org.lwjgl:lwjgl::$lwjglNatives"
     runtimeOnly "org.lwjgl:lwjgl-glfw::$lwjglNatives"
     runtimeOnly "org.lwjgl:lwjgl-stb::$lwjglNatives"
+    runtimeOnly "org.lwjgl:lwjgl-shaderc::$lwjglNatives"
     if (lwjglNatives.startsWith('natives-macos')) {
         runtimeOnly "org.lwjgl:lwjgl-vulkan::$lwjglNatives"
     }

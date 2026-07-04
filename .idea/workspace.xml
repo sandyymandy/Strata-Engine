@@ -4,59 +4,41 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="Improved the Identifier">
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/addon/ShaderPack.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/GraphicsApi.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/RenderBackend.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/RenderSurface.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/glfw/GlfwVulkanSurface.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/DeferredPasses.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/FrameSync.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/GBuffer.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VkCheck.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanBackend.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanDevice.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanInstance.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanMesh.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanShaderModules.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanSwapchain.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/HeliosRenderEngine.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/RenderEngineConfig.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/camera/CameraView.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/frame/DrawList.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/frame/FrameContext.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/frame/GeometrySubmitter.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/light/SceneLighting.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/mesh/GpuMesh.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/mesh/MeshData.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/mesh/VertexLayout.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/pbr/PbrMaterial.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/shader/ShaderProgram.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/shader/ShaderProgramKey.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/shader/ShaderSourceProvider.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/shader/ShaderStage.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/util/HeliosLog.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/util/RenderInitException.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/fullscreen.vert" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/fullscreen.vert.spv" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/geometry.frag" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/geometry.frag.spv" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/geometry.vert" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/geometry.vert.spv" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/lighting.frag" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/lighting.frag.spv" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/present.frag" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/present.frag.spv" afterDir="false" />
+    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="Started implementing helios.">
+      <change afterPath="$PROJECT_DIR$/strata-api/src/main/java/engine/strata/api/resource/AddonPackFactory.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-api/src/main/java/engine/strata/api/resource/ResourceProvider.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/shader/ShaderCompilerCache.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/resource/CoreResourceBootstrap.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/resource/EngineAddonPackFactory.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/util/CoreLogger.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/util/CoreResourceException.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/src/main/java/engine/strata/api/registry/Identifier.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-api/src/main/java/engine/strata/api/registry/Identifier.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-api/src/main/java/engine/strata/api/resource/AddonPack.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-api/src/main/java/engine/strata/api/resource/AddonPack.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-api/src/main/java/engine/strata/api/resource/ResourceManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-api/src/main/java/engine/strata/api/resource/ResourceManager.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/strata-core/build.gradle" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/build.gradle" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/addon/ShaderPack.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/addon/ShaderPack.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanBackend.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanBackend.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanInstance.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanInstance.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanShaderModules.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanShaderModules.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/HeliosRenderEngine.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/HeliosRenderEngine.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/shader/ShaderSourceProvider.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/shader/ShaderSourceProvider.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/util/RenderInitException.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/util/RenderInitException.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/fullscreen.vert" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/shaders/strata/deferred/fullscreen.vert" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/fullscreen.vert.spv" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/geometry.frag" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/shaders/strata/deferred/geometry.frag" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/geometry.frag.spv" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/geometry.vert" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/shaders/strata/deferred/geometry.vert" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/geometry.vert.spv" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/lighting.frag" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/shaders/strata/deferred/lighting.frag" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/lighting.frag.spv" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/present.frag" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/shaders/strata/deferred/present.frag" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/shaders/deferred/present.frag.spv" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/BootstrapEngine.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/BootstrapEngine.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/instance/FileManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/instance/FileManager.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/instance/GameSelector.java" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/instance/InstanceDirectory.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/instance/InstanceDirectory.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/instance/LocalFileManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/instance/LocalFileManager.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/GameManifest.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/GameManifest.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/resource/GameZipView.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/resource/GameZipView.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/PluginMeta.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/PluginMeta.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/resource/EngineResourceManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/resource/EngineResourceManager.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/resource/FolderAddonPack.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/resource/FolderAddonPack.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/resource/JarAddonPack.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/resource/JarAddonPack.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/resource/ZipAddonPack.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/resource/ZipAddonPack.java" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -214,7 +196,15 @@
       <option name="project" value="LOCAL" />
       <updated>1783077406267</updated>
     </task>
-    <option name="localTasksCounter" value="10" />
+    <task id="LOCAL-00010" summary="Started implementing helios.">
+      <option name="closed" value="true" />
+      <created>1783138914835</created>
+      <option name="number" value="00010" />
+      <option name="presentableId" value="LOCAL-00010" />
+      <option name="project" value="LOCAL" />
+      <updated>1783138914835</updated>
+    </task>
+    <option name="localTasksCounter" value="11" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -238,6 +228,7 @@
     <MESSAGE value="Did some stuff" />
     <MESSAGE value="Made the addons be streamed." />
     <MESSAGE value="Improved the Identifier" />
-    <option name="LAST_COMMIT_MESSAGE" value="Improved the Identifier" />
+    <MESSAGE value="Started implementing helios." />
+    <option name="LAST_COMMIT_MESSAGE" value="Started implementing helios." />
   </component>
 </project>

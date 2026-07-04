@@ -1,4 +1,4 @@
-package engine.strata.loader.resource;
+package engine.strata.core.resource;
 
 import engine.strata.api.registry.Identifier;
 import engine.strata.api.resource.AddonPack;
@@ -65,12 +65,22 @@ public final class JarAddonPack implements AddonPack {
 
     @Override
     public boolean contains(Identifier id) {
-        return jarFile.getEntry(toEntryPath(id)) != null;
+        return jarFile.getEntry(toEntryPath("assets", id)) != null;
     }
 
     @Override
     public Optional<InputStream> open(Identifier id) throws IOException {
-        ZipEntry entry = jarFile.getEntry(toEntryPath(id));
+        return openResource("assets", id);
+    }
+
+    @Override
+    public boolean containsResource(String base, Identifier id) {
+        return jarFile.getEntry(toEntryPath(base, id)) != null;
+    }
+
+    @Override
+    public Optional<InputStream> openResource(String base, Identifier id) throws IOException {
+        ZipEntry entry = jarFile.getEntry(toEntryPath(base, id));
         if (entry == null) return Optional.empty();
         return Optional.of(jarFile.getInputStream(entry));
     }
@@ -108,10 +118,15 @@ public final class JarAddonPack implements AddonPack {
     // ===============================================================
 
     /**
-     * Converts an {@link Identifier} to its full in-JAR entry path:
-     * {@code <jarPrefix>assets/<namespace>/<path>}.
+     * Converts an {@link Identifier} to its full in-JAR entry path under an
+     * arbitrary base root: {@code <jarPrefix><base>/<namespace>/<path>}, via
+     * {@link Identifier#getResourcePath(String)}.
+     *
+     * @param base the top-level root segment (e.g. {@code "assets"} or {@code "shaders"}).
+     * @param id   the resource identifier.
+     * @return the in-JAR entry path for the resource.
      */
-    private String toEntryPath(Identifier id) {
-        return jarPrefix + id.getResourcePath("assets");
+    private String toEntryPath(String base, Identifier id) {
+        return jarPrefix + id.getResourcePath(base);
     }
 }

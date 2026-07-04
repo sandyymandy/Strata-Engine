@@ -16,6 +16,7 @@ import java.nio.LongBuffer;
 import static engine.helios.backend.vulkan.VkCheck.check;
 import static org.lwjgl.system.MemoryStack.stackPush;
 import static org.lwjgl.system.MemoryUtil.NULL;
+import static org.lwjgl.vulkan.KHRSurface.vkDestroySurfaceKHR;
 import static org.lwjgl.vulkan.VK10.*;
 
 // ===============================================================
@@ -120,7 +121,7 @@ final class VulkanInstance {
      */
     void destroy() {
         if (surface != NULL) {
-            org.lwjgl.vulkan.KHRSurface.vkDestroySurfaceKHR(instance, surface, null);
+            vkDestroySurfaceKHR(instance, surface, null);
         }
         vkDestroyInstance(instance, null);
         LOG.status("Shutdown", "Vulkan instance and surface destroyed");

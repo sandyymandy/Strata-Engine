@@ -1,4 +1,4 @@
-package engine.strata.loader.resource;
+package engine.strata.core.resource;
 
 import engine.strata.api.registry.Identifier;
 import engine.strata.api.resource.AddonPack;
@@ -55,12 +55,22 @@ public final class FolderAddonPack implements AddonPack {
 
     @Override
     public boolean contains(Identifier id) {
-        return Files.isRegularFile(toPath(id));
+        return Files.isRegularFile(toPath("assets", id));
     }
 
     @Override
     public Optional<InputStream> open(Identifier id) throws IOException {
-        Path target = toPath(id);
+        return openResource("assets", id);
+    }
+
+    @Override
+    public boolean containsResource(String base, Identifier id) {
+        return Files.isRegularFile(toPath(base, id));
+    }
+
+    @Override
+    public Optional<InputStream> openResource(String base, Identifier id) throws IOException {
+        Path target = toPath(base, id);
         if (!Files.isRegularFile(target)) return Optional.empty();
         return Optional.of(Files.newInputStream(target));
     }
@@ -96,7 +106,16 @@ public final class FolderAddonPack implements AddonPack {
     // Helpers
     // ===============================================================
 
-    private Path toPath(Identifier id) {
-        return root.resolve(id.getResourcePath("assets"));
+    /**
+     * Resolves the on-disk path for a resource under the given base root,
+     * expanding to {@code <root>/<base>/<namespace>/<path>} via
+     * {@link Identifier#getResourcePath(String)}.
+     *
+     * @param base the top-level root segment (e.g. {@code "assets"} or {@code "shaders"}).
+     * @param id   the resource identifier.
+     * @return the resolved file path within this pack.
+     */
+    private Path toPath(String base, Identifier id) {
+        return root.resolve(id.getResourcePath(base));
     }
 }

@@ -47,7 +47,7 @@ public record ShaderPack(
 
     /**
      * The engine's built-in deferred shader pack, resolving to the shipped
-     * {@code strata} namespace shaders under {@code assets/strata/shaders/}.
+     * {@code strata} namespace shaders under {@code shaders/strata/}.
      */
     public static final ShaderPack DEFAULT = new ShaderPack(
             "strata:default",
