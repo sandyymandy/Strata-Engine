@@ -4,8 +4,9 @@
 // Present / Tonemap Pass — Fragment Stage
 // ===============================================================
 // Consumes the linear HDR radiance produced by the lighting pass, applies
-// exposure and ACES filmic tonemapping, then encodes to sRGB for the
-// swapchain image. This is the only pass that writes the presented surface.
+// exposure and ACES filmic tonemapping, and writes the result to the
+// swapchain image. The swapchain uses an sRGB format, so only the tonemapped
+// linear value is emitted (the format applies the sRGB OETF on write).
 
 layout(location = 0) in vec2 inUv;
 
@@ -17,9 +18,6 @@ layout(push_constant) uniform PresentParams {
 
 layout(location = 0) out vec4 outColor;
 
-// ===============================================================
-// ACES filmic approximation (Narkowicz 2015)
-// ===============================================================
 vec3 acesFilmic(vec3 x) {
     const float a = 2.51;
     const float b = 0.03;
@@ -31,9 +29,5 @@ vec3 acesFilmic(vec3 x) {
 
 void main() {
     vec3 hdr = texture(hdrColor, inUv).rgb * params.exposure;
-    vec3 mapped = acesFilmic(hdr);
-
-    // The swapchain uses an sRGB format, which applies the OETF on write, so
-    // only the tonemapped linear value is emitted here.
-    outColor = vec4(mapped, 1.0);
+    outColor = vec4(acesFilmic(hdr), 1.0);
 }

@@ -6,6 +6,7 @@
 // engine.helios package; nothing here leaks a Vk* or GLFW type to callers.
 plugins {
     id 'java-library'
+    id 'application'
 }
 
 // ===============================================================
@@ -14,7 +15,7 @@ plugins {
 // Helios drives Vulkan through LWJGL. Native binaries are platform-specific,
 // so the correct natives classifier is resolved dynamically from the host
 // OS/arch rather than hardcoded. Fail-fast on an unsupported platform.
-def lwjglVersion = '3.3.3'
+def lwjglVersion = '3.3.5'
 def jomlVersion  = '1.10.8'
 
 def osName = System.getProperty('os.name').toLowerCase()
@@ -63,6 +64,11 @@ dependencies {
     // JOML — math types (Matrix4f, Vector3f/4f) used throughout Helios
     api "org.joml:joml:$jomlVersion"
 
+    // Log4j2 runtime binding for the developer run. In a full boot the Loader
+    // supplies the concrete Log4j2 core; the standalone DevLauncher needs its
+    // own so logging resolves instead of falling back to the SimpleLogger.
+    runtimeOnly 'org.apache.logging.log4j:log4j-core:2.22.1'
+
     // JUnit 5 for unit tests
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
 }
@@ -74,4 +80,42 @@ jar {
             'Implementation-Version': project.version
         )
     }
+}
+
+// ===============================================================
+// Developer Run Configuration
+// ===============================================================
+/**
+ * Direct developer launch of the engine from Gradle, bypassing the full Loader
+ * boot. {@code ./gradlew :strata-core:runDev} stands up the window, deferred
+ * Vulkan backend, and demo game via {@code DevLauncher}.
+ *
+ * <p>macOS requires GLFW to own the main thread, so {@code -XstartOnFirstThread}
+ * is applied there; it is harmless to omit elsewhere. Additional program
+ * arguments (e.g. {@code --addon <folder>}) can be passed with Gradle's
+ * {@code --args} option.
+ */
+application {
+    mainClass = 'engine.strata.core.dev.DevLauncher'
+}
+
+def isMacOs = System.getProperty('os.name').toLowerCase().contains('mac')
+
+tasks.named('run') {
+    description = 'Runs the engine directly in developer mode via DevLauncher.'
+    /*
+     * LWJGL loads native libraries via restricted methods; on JDK 24+ this
+     * requires explicit native-access grants to avoid runtime warnings (and
+     * eventual hard failures). Applied to the unnamed module the app runs in.
+     */
+    jvmArgs += ['--enable-native-access=ALL-UNNAMED']
+    if (isMacOs) {
+        jvmArgs += ['-XstartOnFirstThread']
+    }
+}
+
+tasks.register('runDev') {
+    group = 'application'
+    description = 'Alias for the developer engine launch (delegates to run).'
+    dependsOn tasks.named('run')
 }

@@ -1,0 +1,18 @@
+{
+  "_comment": "Template strata.plugin.json — place at the root of your plugin JAR.",
+  "id":          "my_plugin",
+  "name":        "My Plugin",
+  "version":     "1.0.0",
+  "description": "A template Strata plugin.",
+  "depends": {
+    "strata-base": ">=0.1.0"
+  },
+  "mixins": [
+    "my_plugin.mixins.json"
+  ],
+  "embedded_addon": "assets/",
+  "entrypoints": {
+    "pre_launch":     [],
+    "initialization": [ "com.example.myplugin.MyPluginInit" ]
+  }
+}

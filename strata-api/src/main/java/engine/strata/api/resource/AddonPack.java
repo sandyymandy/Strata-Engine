@@ -102,6 +102,23 @@ public interface AddonPack {
     Optional<InputStream> openResource(String base, Identifier id) throws IOException;
 
     /**
+     * Returns {@code true} if this pack contains at least one resource anywhere
+     * beneath the given top-level base root ({@code <base>/...}).
+     *
+     * <p>Unlike {@link #containsResource(String, Identifier)}, which tests a
+     * single resource, this reports whether the pack participates in a root at
+     * all. It is the primitive behind <em>pack-level</em> override semantics:
+     * a subsystem such as the shader pipeline treats the highest-priority pack
+     * that contains any resource under its root ({@code shaders/}) as the sole
+     * owner of that root, ignoring lower packs entirely rather than merging
+     * resources file-by-file.
+     *
+     * @param base the top-level root segment, e.g. {@code "shaders"}.
+     * @return {@code true} if any entry exists beneath {@code <base>/}.
+     */
+    boolean hasResourcesUnder(String base);
+
+    /**
      * Returns an immutable set of all asset {@link Identifier Identifiers}
      * present in this pack. Used by the {@link ResourceManager} for enumeration
      * (e.g. reloading all assets of a given type).

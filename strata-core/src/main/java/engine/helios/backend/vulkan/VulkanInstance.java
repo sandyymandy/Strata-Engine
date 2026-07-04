@@ -18,6 +18,7 @@ import static org.lwjgl.system.MemoryStack.stackPush;
 import static org.lwjgl.system.MemoryUtil.NULL;
 import static org.lwjgl.vulkan.KHRSurface.vkDestroySurfaceKHR;
 import static org.lwjgl.vulkan.VK10.*;
+import static org.lwjgl.vulkan.VK14.VK_API_VERSION_1_4;
 
 // ===============================================================
 // VulkanInstance
@@ -61,7 +62,7 @@ final class VulkanInstance {
                     .applicationVersion(VK_MAKE_VERSION(0, 1, 0))
                     .pEngineName(stack.UTF8("Helios"))
                     .engineVersion(VK_MAKE_VERSION(0, 1, 0))
-                    .apiVersion(VK_API_VERSION_1_2);
+                    .apiVersion(VK_API_VERSION_1_4);
 
             PointerBuffer glfwExtensions = GLFWVulkan.glfwGetRequiredInstanceExtensions();
             if (glfwExtensions == null) {
@@ -94,7 +95,7 @@ final class VulkanInstance {
             this.surface = pSurface.get(0);
             surface.bindVulkanSurface(this.surface);
 
-            LOG.status("Init", "Vulkan instance and surface created (API 1.2)");
+            LOG.status("Init", "Vulkan instance and surface created (API 1.4)");
         }
     }
 

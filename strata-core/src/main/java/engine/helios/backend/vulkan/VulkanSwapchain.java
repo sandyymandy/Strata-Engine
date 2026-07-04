@@ -197,6 +197,17 @@ final class VulkanSwapchain {
         return imageViews;
     }
 
+    /**
+     * Returns the raw {@code VkImage} handles of the swapchain, indexed the same
+     * way as {@link #imageViews()} and the image index returned by acquire. Used
+     * to record present-layout transitions on the acquired image.
+     *
+     * @return the swapchain {@code VkImage} handles.
+     */
+    long[] images() {
+        return images;
+    }
+
     int imageCount() {
         return images.length;
     }

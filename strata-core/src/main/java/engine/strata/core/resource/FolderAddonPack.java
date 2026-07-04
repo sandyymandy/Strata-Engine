@@ -76,6 +76,17 @@ public final class FolderAddonPack implements AddonPack {
     }
 
     @Override
+    public boolean hasResourcesUnder(String base) {
+        Path baseDir = root.resolve(base);
+        if (!Files.isDirectory(baseDir)) return false;
+        try (Stream<Path> walk = Files.walk(baseDir)) {
+            return walk.anyMatch(Files::isRegularFile);
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    @Override
     public Set<Identifier> listAssets() throws IOException {
         Path assetsDir = root.resolve("assets");
         if (!Files.isDirectory(assetsDir)) return Set.of();

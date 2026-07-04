@@ -4,9 +4,11 @@
 // Deferred Geometry Pass — Vertex Stage
 // ===============================================================
 // Transforms each vertex into clip space and forwards the interpolated
-// surface attributes the fragment stage needs to fill the G-buffer. The
-// interleaved input layout matches engine.helios.rendering.mesh.VertexLayout
-// (stride 64 bytes): position, normal, tangent(w=handedness), uv, color.
+// surface attributes the fragment stage writes into the G-buffer. The
+// interleaved input matches engine.helios.rendering.mesh.VertexLayout.
+// The per-frame view-projection lives in a UBO; the per-draw model matrix
+// and material factors arrive as push constants (96 bytes, within the
+// guaranteed 128-byte limit).
 
 layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inNormal;
@@ -14,29 +16,25 @@ layout(location = 2) in vec4 inTangent;
 layout(location = 3) in vec2 inUv;
 layout(location = 4) in vec4 inColor;
 
+layout(set = 0, binding = 0) uniform CameraUniforms {
+    mat4 viewProjection;
+} camera;
+
 layout(push_constant) uniform PushConstants {
     mat4 model;
-    mat4 viewProjection;
+    vec4 albedoFactor;
+    vec4 material; // x = metallic, y = roughness
 } pc;
 
-layout(location = 0) out vec3 outWorldPos;
-layout(location = 1) out vec3 outNormal;
-layout(location = 2) out vec4 outTangent;
-layout(location = 3) out vec2 outUv;
-layout(location = 4) out vec4 outColor;
+layout(location = 0) out vec3 outNormal;
+layout(location = 1) out vec2 outUv;
+layout(location = 2) out vec4 outColor;
 
 void main() {
     vec4 worldPos = pc.model * vec4(inPosition, 1.0);
-    outWorldPos = worldPos.xyz;
-
-    // Normal matrix approximated by the model's upper-left 3x3; adequate for
-    // uniform/rigid transforms. Non-uniform scale would require the inverse
-    // transpose, computed on the CPU and supplied separately.
     mat3 normalMatrix = mat3(pc.model);
     outNormal = normalize(normalMatrix * inNormal);
-    outTangent = vec4(normalize(normalMatrix * inTangent.xyz), inTangent.w);
     outUv = inUv;
-    outColor = inColor;
-
-    gl_Position = pc.viewProjection * worldPos;
+    outColor = inColor * pc.albedoFactor;
+    gl_Position = camera.viewProjection * worldPos;
 }

@@ -81,6 +81,19 @@ public final class ZipAddonPack implements AddonPack {
     }
 
     @Override
+    public boolean hasResourcesUnder(String base) {
+        String prefix = base.endsWith("/") ? base : base + "/";
+        var entries = zipFile.entries();
+        while (entries.hasMoreElements()) {
+            ZipEntry entry = entries.nextElement();
+            if (!entry.isDirectory() && entry.getName().startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
     public Set<Identifier> listAssets() {
         Set<Identifier> result = new HashSet<>();
         zipFile.entries().asIterator().forEachRemaining(entry -> {

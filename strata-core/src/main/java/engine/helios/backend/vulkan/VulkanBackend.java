@@ -22,6 +22,7 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.*;
 
 import java.nio.IntBuffer;
+import java.nio.LongBuffer;
 import java.nio.file.Path;
 
 import static engine.helios.backend.vulkan.VkCheck.check;
@@ -74,8 +75,25 @@ public final class VulkanBackend implements RenderBackend {
     private FrameSync[] frames;
     private int currentFrame = 0;
 
+    /**
+     * Render-finished semaphores, one per swapchain image, indexed by the
+     * acquired image index. Presentation completion is tied to an image rather
+     * than a frame-in-flight slot, so a per-image semaphore avoids reusing a
+     * semaphore that a still-pending present may hold
+     * ({@code VUID-vkQueueSubmit-pSignalSemaphores-00067}).
+     */
+    private long[] renderFinishedPerImage;
+
     private ShaderPack activePack;
     private final DrawList drawList = new DrawList();
+
+    /**
+     * The deferred pipelines and per-frame descriptor resources. Built lazily in
+     * {@link #useShaderPack} because the graphics pipelines bake in the active
+     * shader pack's modules; rebuilt when the pack changes.
+     */
+    private DeferredPipelines pipelines;
+    private DeferredFrameResources frameResources;
 
     private final ResourceManager resources;
     private final Path shaderCacheDirectory;
@@ -123,6 +141,7 @@ public final class VulkanBackend implements RenderBackend {
         for (int i = 0; i < frames.length; i++) {
             frames[i] = new FrameSync(device);
         }
+        createRenderFinishedSemaphores();
 
         LOG.status("Ready", "Vulkan deferred backend initialized ({} frames in flight)",
                 config.framesInFlight());
@@ -134,9 +153,16 @@ public final class VulkanBackend implements RenderBackend {
             return;
         }
         waitIdle();
+        if (frameResources != null) {
+            frameResources.destroy();
+        }
+        if (pipelines != null) {
+            pipelines.destroy();
+        }
         for (FrameSync frame : frames) {
             frame.destroy();
         }
+        destroyRenderFinishedSemaphores();
         gBuffer.destroy();
         swapchain.destroy();
         device.destroy();
@@ -176,9 +202,46 @@ public final class VulkanBackend implements RenderBackend {
          * mid-frame. Actual pipeline objects are (re)built lazily against these
          * validated sources by the pass recorders.
          */
+        /*
+         * Re-resolve which mounted pack owns the shader pipeline (pack-level
+         * override) before validating, so activation and hot-swap both pick up
+         * the current winning pack.
+         */
+        shaderSources.refreshActivePack();
         validatePackAvailable(pack);
         this.activePack = pack;
+
+        /*
+         * Rebuild the deferred pipelines against the newly-activated pack. The
+         * graphics pipelines bake in the compiled shader modules, so a pack
+         * change (initial activation or hot-swap) requires recreating them and
+         * the descriptor resources that bind them. Wait for the device to be idle
+         * so no in-flight frame still references the outgoing pipelines.
+         */
+        waitIdle();
+        rebuildDeferredPipeline(pack);
+
         LOG.status("Shaders", "Active shader pack set to '{}'", pack.name());
+    }
+
+    /**
+     * Builds (or rebuilds) the deferred pipelines and per-frame descriptor
+     * resources for the given pack, destroying any previous set first.
+     *
+     * @param pack the validated, active shader pack.
+     */
+    private void rebuildDeferredPipeline(ShaderPack pack) {
+        if (frameResources != null) {
+            frameResources.destroy();
+            frameResources = null;
+        }
+        if (pipelines != null) {
+            pipelines.destroy();
+            pipelines = null;
+        }
+        this.pipelines = new DeferredPipelines(device, shaderModules, pack, swapchain.format());
+        this.frameResources = new DeferredFrameResources(
+                device, pipelines, gBuffer, config.framesInFlight());
     }
 
     private void validatePackAvailable(ShaderPack pack) {
@@ -255,7 +318,7 @@ public final class VulkanBackend implements RenderBackend {
                     camera, lighting, deltaSeconds, partialTicks);
             submitter.submit(ctx, drawList);
 
-            recordDeferredFrame(frame, camera, lighting);
+            recordDeferredFrame(frame, imageIndex, camera, lighting);
             submitAndPresent(frame, imageIndex, stack);
         }
 
@@ -272,20 +335,27 @@ public final class VulkanBackend implements RenderBackend {
 
     /**
      * Records the geometry, lighting, and present phases into the frame's
-     * command buffer.
+     * command buffer by delegating to {@link DeferredPasses}.
      *
      * <p>The phase ordering realizes the deferred design: the geometry pass fills
-     * {@link GBuffer} from {@link #drawList}, then a fullscreen lighting pass
-     * consumes those attachments under the active {@link ShaderPack}, then the
-     * present pass tonemaps into the swapchain image. Explicit image-layout
-     * transitions between phases are issued here so the samplers in the lighting
-     * pass read attachments that were written by the geometry pass.
+     * {@link GBuffer} from {@link #drawList}, a fullscreen lighting pass consumes
+     * those attachments into the HDR target under the active {@link ShaderPack},
+     * and the present pass tonemaps into the acquired swapchain image. All image
+     * layout transitions between phases, and the final transition to
+     * {@code PRESENT_SRC_KHR}, are issued inside the recorder.
      *
-     * @param frame    the active frame's sync/command objects.
-     * @param camera   the frame camera (drives per-draw transforms).
-     * @param lighting the frame lighting (drives the lighting pass uniforms).
+     * @param frame      the active frame's sync/command objects.
+     * @param imageIndex the acquired swapchain image index to present.
+     * @param camera     the frame camera.
+     * @param lighting   the frame lighting environment.
      */
-    private void recordDeferredFrame(FrameSync frame, CameraView camera, SceneLighting lighting) {
+    private void recordDeferredFrame(FrameSync frame, int imageIndex,
+                                     CameraView camera, SceneLighting lighting) {
+        if (pipelines == null || frameResources == null) {
+            throw new RenderInitException(
+                    "[Vulkan] - Error - renderFrame called before a shader pack was activated; "
+                            + "call useShaderPack before the first frame");
+        }
         VkCommandBuffer cmd = frame.commandBuffer();
         try (MemoryStack stack = stackPush()) {
             vkResetCommandBuffer(cmd, 0);
@@ -293,40 +363,30 @@ public final class VulkanBackend implements RenderBackend {
                     .sType(VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO);
             check(vkBeginCommandBuffer(cmd, begin), "Beginning the frame command buffer");
 
-            /*
-             * Phase 2 — Geometry pass. The concrete VkRenderPass/framebuffer and
-             * per-material graphics pipelines are owned by the deferred pass
-             * recorders; this orchestrator drives the ordering and hands them the
-             * validated draw list. See DeferredPasses for the recorded commands.
-             */
-            DeferredPasses.recordGeometry(cmd, gBuffer, drawList, camera, activePack, shaderModules);
-
-            /*
-             * Phase 2 — Lighting pass over the G-buffer, then Phase present
-             * tonemap into the acquired swapchain image.
-             */
-            DeferredPasses.recordLighting(cmd, gBuffer, lighting, activePack, shaderModules);
-            DeferredPasses.recordPresent(cmd, swapchain, activePack, shaderModules);
+            DeferredPasses.record(cmd, gBuffer, swapchain, imageIndex, currentFrame,
+                    pipelines, frameResources, drawList, camera, lighting);
 
             check(vkEndCommandBuffer(cmd), "Ending the frame command buffer");
         }
     }
 
     private void submitAndPresent(FrameSync frame, int imageIndex, MemoryStack stack) {
+        long renderFinished = renderFinishedPerImage[imageIndex];
+
         VkSubmitInfo submit = VkSubmitInfo.calloc(stack)
                 .sType(VK_STRUCTURE_TYPE_SUBMIT_INFO)
                 .waitSemaphoreCount(1)
                 .pWaitSemaphores(stack.longs(frame.imageAvailable()))
                 .pWaitDstStageMask(stack.ints(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT))
                 .pCommandBuffers(stack.pointers(frame.commandBuffer()))
-                .pSignalSemaphores(stack.longs(frame.renderFinished()));
+                .pSignalSemaphores(stack.longs(renderFinished));
 
         check(vkQueueSubmit(device.graphicsQueue(), submit, frame.inFlightFence()),
                 "Submitting the frame command buffer");
 
         VkPresentInfoKHR present = VkPresentInfoKHR.calloc(stack)
                 .sType(VK_STRUCTURE_TYPE_PRESENT_INFO_KHR)
-                .pWaitSemaphores(stack.longs(frame.renderFinished()))
+                .pWaitSemaphores(stack.longs(renderFinished))
                 .swapchainCount(1)
                 .pSwapchains(stack.longs(swapchain.handle()))
                 .pImageIndices(stack.ints(imageIndex));
@@ -337,6 +397,44 @@ public final class VulkanBackend implements RenderBackend {
         } else if (result != VK_SUCCESS) {
             check(result, "Presenting the swapchain image");
         }
+    }
+
+    // ===============================================================
+    // Per-Image Present Semaphores
+    // ===============================================================
+
+    /**
+     * Creates one render-finished semaphore per swapchain image. Called on
+     * initialization and after every swapchain recreation, since the image count
+     * can change.
+     */
+    private void createRenderFinishedSemaphores() {
+        int count = swapchain.imageCount();
+        this.renderFinishedPerImage = new long[count];
+        try (MemoryStack stack = stackPush()) {
+            VkSemaphoreCreateInfo semInfo = VkSemaphoreCreateInfo.calloc(stack)
+                    .sType(VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO);
+            LongBuffer p = stack.mallocLong(1);
+            for (int i = 0; i < count; i++) {
+                check(vkCreateSemaphore(device.logical(), semInfo, null, p),
+                        "Creating per-image render-finished semaphore");
+                renderFinishedPerImage[i] = p.get(0);
+            }
+        }
+    }
+
+    /**
+     * Destroys the per-image render-finished semaphores. Called on shutdown and
+     * before each swapchain recreation.
+     */
+    private void destroyRenderFinishedSemaphores() {
+        if (renderFinishedPerImage == null) {
+            return;
+        }
+        for (long semaphore : renderFinishedPerImage) {
+            vkDestroySemaphore(device.logical(), semaphore, null);
+        }
+        this.renderFinishedPerImage = null;
     }
 
     // ===============================================================
@@ -351,11 +449,23 @@ public final class VulkanBackend implements RenderBackend {
         surface.awaitRestored();
         waitIdle();
 
+        destroyRenderFinishedSemaphores();
         gBuffer.destroy();
         swapchain.destroy();
 
         swapchain = new VulkanSwapchain(device, instance, surface, config);
         gBuffer = new GBuffer(device, swapchain.width(), swapchain.height());
+        createRenderFinishedSemaphores();
+
+        /*
+         * The G-buffer's image views changed, so the lighting and present
+         * descriptor sets that sample them must be rewritten to point at the new
+         * views. The pipelines themselves are format-compatible and need no
+         * rebuild.
+         */
+        if (frameResources != null) {
+            frameResources.refreshGBufferBindings(gBuffer);
+        }
 
         LOG.status("Resize", "Swapchain and G-buffer recreated at {}x{}",
                 swapchain.width(), swapchain.height());

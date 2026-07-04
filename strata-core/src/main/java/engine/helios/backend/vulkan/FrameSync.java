@@ -22,14 +22,21 @@ import static org.lwjgl.vulkan.VK10.*;
  * the GPU still renders frame N. Each in-flight slot owns:
  *
  * <ul>
- *   <li>an <b>image-available</b> semaphore (acquire → geometry pass),</li>
- *   <li>a <b>render-finished</b> semaphore (final pass → present),</li>
+ *   <li>an <b>image-available</b> semaphore (acquire &rarr; geometry pass),</li>
  *   <li>an <b>in-flight fence</b> that the CPU waits on before reusing the slot,</li>
  *   <li>a reusable primary command buffer.</li>
  * </ul>
  *
  * <p>The fence is created pre-signaled so the very first frame does not deadlock
- * waiting on work that never ran. Package-scoped to the Vulkan backend.
+ * waiting on work that never ran.
+ *
+ * <p>Note that the <em>render-finished</em> semaphore is deliberately <em>not</em>
+ * owned here. Presentation completion is bound to a swapchain image, not to a
+ * frame-in-flight slot, so signalling a per-slot semaphore can reuse it while a
+ * prior present against a different image is still pending
+ * ({@code VUID-vkQueueSubmit-pSignalSemaphores-00067}). The backend therefore
+ * keeps one render-finished semaphore <em>per swapchain image</em>, indexed by
+ * the acquired image index. Package-scoped to the Vulkan backend.
  */
 final class FrameSync {
 
@@ -38,7 +45,6 @@ final class FrameSync {
     private final VulkanDevice device;
 
     private final long imageAvailable;
-    private final long renderFinished;
     private final long inFlightFence;
     private final VkCommandBuffer commandBuffer;
 
@@ -56,9 +62,6 @@ final class FrameSync {
             check(vkCreateSemaphore(device.logical(), semInfo, null, p),
                     "Creating image-available semaphore");
             this.imageAvailable = p.get(0);
-            check(vkCreateSemaphore(device.logical(), semInfo, null, p),
-                    "Creating render-finished semaphore");
-            this.renderFinished = p.get(0);
 
             VkFenceCreateInfo fenceInfo = VkFenceCreateInfo.calloc(stack)
                     .sType(VK_STRUCTURE_TYPE_FENCE_CREATE_INFO)
@@ -87,10 +90,6 @@ final class FrameSync {
         return imageAvailable;
     }
 
-    long renderFinished() {
-        return renderFinished;
-    }
-
     long inFlightFence() {
         return inFlightFence;
     }
@@ -105,7 +104,6 @@ final class FrameSync {
 
     void destroy() {
         vkDestroySemaphore(device.logical(), imageAvailable, null);
-        vkDestroySemaphore(device.logical(), renderFinished, null);
         vkDestroyFence(device.logical(), inFlightFence, null);
         vkFreeCommandBuffers(device.logical(), device.commandPool(), commandBuffer);
     }

@@ -86,6 +86,19 @@ public final class JarAddonPack implements AddonPack {
     }
 
     @Override
+    public boolean hasResourcesUnder(String base) {
+        String prefix = jarPrefix + (base.endsWith("/") ? base : base + "/");
+        var entries = jarFile.entries();
+        while (entries.hasMoreElements()) {
+            ZipEntry entry = entries.nextElement();
+            if (!entry.isDirectory() && entry.getName().startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
     public Set<Identifier> listAssets() {
         Set<Identifier> result = new HashSet<>();
         String fullPrefix = jarPrefix + "assets/";

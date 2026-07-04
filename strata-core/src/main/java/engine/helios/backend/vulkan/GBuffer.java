@@ -45,6 +45,13 @@ final class GBuffer {
     static final int FORMAT_MATERIAL = VK_FORMAT_R8G8B8A8_UNORM;
     static final int FORMAT_DEPTH = VK_FORMAT_D32_SFLOAT;
 
+    /**
+     * Format of the HDR lighting target the deferred lighting pass writes and
+     * the present pass tonemaps. A floating-point target preserves values above
+     * 1.0 for correct exposure handling.
+     */
+    static final int FORMAT_LIGHT = VK_FORMAT_R16G16B16A16_SFLOAT;
+
     private final VulkanDevice device;
     private final int width;
     private final int height;
@@ -53,6 +60,7 @@ final class GBuffer {
     private final Attachment normal;
     private final Attachment material;
     private final Attachment depth;
+    private final Attachment light;
 
     // ===============================================================
     // Construction
@@ -75,8 +83,11 @@ final class GBuffer {
         this.depth = createAttachment(FORMAT_DEPTH,
                 VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                 VK_IMAGE_ASPECT_DEPTH_BIT);
+        this.light = createAttachment(FORMAT_LIGHT,
+                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                VK_IMAGE_ASPECT_COLOR_BIT);
 
-        LOG.status("Init", "G-buffer allocated at {}x{} ({} color + depth)",
+        LOG.status("Init", "G-buffer allocated at {}x{} ({} color + depth + HDR light)",
                 width, height, COLOR_ATTACHMENTS);
     }
 
@@ -157,6 +168,14 @@ final class GBuffer {
         return depth;
     }
 
+    /**
+     * @return the HDR lighting target the lighting pass writes and the present
+     *         pass reads.
+     */
+    Attachment light() {
+        return light;
+    }
+
     int width() {
         return width;
     }
@@ -174,6 +193,7 @@ final class GBuffer {
         normal.destroy(device);
         material.destroy(device);
         depth.destroy(device);
+        light.destroy(device);
         LOG.status("Shutdown", "G-buffer destroyed");
     }
 

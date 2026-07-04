@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Developer-run Log4j2 configuration for strata-core's standalone DevLauncher.
+  In a full boot the Loader supplies logging configuration; this file only
+  applies when running the engine directly. The engine's own log strings
+  already follow the "[Component] - Status - message" convention, so the
+  pattern here keeps the console output minimal around them.
+-->
+<Configuration status="WARN">
+    <Appenders>
+        <Console name="Console" target="SYSTEM_OUT">
+            <PatternLayout pattern="%d{HH:mm:ss.SSS} [%t] %-5level %msg%n"/>
+        </Console>
+    </Appenders>
+    <Loggers>
+        <Root level="info">
+            <AppenderRef ref="Console"/>
+        </Root>
+    </Loggers>
+</Configuration>
