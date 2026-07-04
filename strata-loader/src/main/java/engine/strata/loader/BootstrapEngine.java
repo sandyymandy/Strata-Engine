@@ -4,7 +4,6 @@ import engine.strata.api.entrypoint.InitializationEntrypoint;
 import engine.strata.api.entrypoint.PreLaunchEntrypoint;
 import engine.strata.loader.classloader.KnotClassLoader;
 import engine.strata.loader.instance.FileManagerContext;
-import engine.strata.loader.instance.GameSelector;
 import engine.strata.loader.instance.GameZipInstaller;
 import engine.strata.loader.instance.InstanceDirectory;
 import engine.strata.loader.instance.LocalFileManager;
@@ -25,31 +24,27 @@ import org.apache.logging.log4j.Logger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.List;
 
 /**
  * Orchestrates the full three-phase boot sequence.
  *
  * <h2>Launcher Handoff</h2>
- * <p>The graphical launcher selects a game and spawns the loader JVM with
- * the following arguments:
+ * <p>Each engine instance holds exactly one game. The graphical launcher
+ * spawns the loader JVM with a single argument:
  * <ul>
- *   <li>{@code --gameDir <path>} — the instance root directory.</li>
- *   <li>{@code --gameZip <path>} — the absolute path to the selected game's
- *       {@code .zip} file. When present the loader skips the full games
- *       directory scan and opens the zip directly.</li>
- *   <li>{@code --game <namespace:path>} — optional fallback selector used
- *       when launching without a zip path (dev mode, unpacked game folder).</li>
+ *   <li>{@code --gameInstance <path>} — the isolated instance root directory.
+ *       The loader always resolves the game archive as
+ *       {@code <path>/game.zip}; no other discovery mechanism exists.</li>
  * </ul>
  *
  * <h2>Boot Phases</h2>
  * <ul>
  *   <li><b>Phase 1 – Boot:</b> Resolve instance → bind {@link FileManagerContext} →
- *       resolve the game manifest (from zip or scan) → provision missing
- *       plugins/addons from the game zip → scan plugins → build dependency DAG
- *       → init Mixin → load JARs via {@link KnotClassLoader} → fire entrypoints
- *       → freeze registries.</li>
+ *       open {@code game.zip} at the instance root and parse its manifest →
+ *       provision missing plugins/addons from the game zip → scan plugins →
+ *       build dependency DAG → init Mixin → load JARs via
+ *       {@link KnotClassLoader} → fire entrypoints → freeze registries.</li>
  *   <li><b>Phase 2 – Load:</b> Build the virtual {@link EngineResourceManager}
  *       by mounting all addon sources in priority order. No files are extracted —
  *       everything is streamed directly from zips, folders, or plugin JARs.</li>
@@ -60,9 +55,6 @@ import java.util.List;
 public final class BootstrapEngine {
 
     private static final Logger LOG = StrataLogger.get(BootstrapEngine.class);
-
-    /** CLI arg supplied by the launcher — absolute path to the selected game zip. */
-    private static final String ARG_GAME_ZIP = "--gameZip";
 
     private final String[] args;
 
@@ -103,18 +95,11 @@ public final class BootstrapEngine {
         InstanceDirectory instance = InstanceDirectory.resolve(args);
         FileManagerContext.init(new LocalFileManager(instance));
 
-        // Resolve the active game manifest.
-        // Fast path: if the launcher supplied --gameZip, open that zip directly
-        // without scanning the entire games directory.
-        // Slow path: scan /games for zips and unpacked folders (dev/manual installs).
-        Path gameZipPath = parseArg(ARG_GAME_ZIP);
-        if (gameZipPath != null) {
-            LOG.info("[BootstrapEngine] - Phase1 - Loading game directly from zip: {}", gameZipPath);
-            activeManifest = loadManifestFromZip(gameZipPath);
-        } else {
-            List<GameManifest> allGames = GameSelector.discoverAll();
-            activeManifest = GameSelector.select(allGames, args);
-        }
+        // Every instance holds exactly one game, always named "game.zip" at
+        // the instance root. Open it directly — no scanning, no selection.
+        Path gameZipPath = FileManagerContext.get().gameZip();
+        LOG.info("[BootstrapEngine] - Phase1 - Loading game from instance archive: {}", gameZipPath);
+        activeManifest = loadManifestFromZip(gameZipPath);
 
         LOG.info("[BootstrapEngine] - Phase1 - Selected game: '{}' ({})",
             activeManifest.gameName(), activeManifest.gameId());
@@ -275,41 +260,23 @@ public final class BootstrapEngine {
     }
 
     // ===============================================================
-    // CLI Helpers
-    // ===============================================================
-
-    /**
-     * Parses a single named CLI argument value from the args array.
-     * Returns {@code null} if the argument is not present.
-     *
-     * @param argName the argument name including the leading {@code --}.
-     * @return the value string following the argument name, or {@code null}.
-     */
-    private Path parseArg(String argName) {
-        for (int i = 0; i < args.length - 1; i++) {
-            if (argName.equals(args[i])) return Paths.get(args[i + 1]);
-        }
-        return null;
-    }
-
-    // ===============================================================
     // Zip Manifest Loading
     // ===============================================================
 
     /**
-     * Opens a game zip directly (via {@link GameZipView}) and parses its
-     * manifest, used when the launcher supplies {@code --gameZip} rather
-     * than requiring a full directory scan.
+     * Opens the instance's {@code game.zip} directly (via {@link GameZipView})
+     * and parses its manifest.
      *
-     * @param zipPath the absolute path to the game zip.
+     * @param zipPath the absolute path to {@code <instance-root>/game.zip}.
      * @return the parsed {@link GameManifest}.
-     * @throws StrataBootException if the zip cannot be opened or has no manifest.
+     * @throws StrataBootException if the zip is missing or has no manifest.
      */
     private static GameManifest loadManifestFromZip(Path zipPath) {
         if (!Files.exists(zipPath)) {
             throw new StrataBootException(
-                "[BootstrapEngine] - Fatal - Game zip supplied via --gameZip does not exist: "
-                + zipPath);
+                "[BootstrapEngine] - Fatal - No game.zip found at the instance root: "
+                + zipPath + ". Use the launcher's 'Add Game' action to install a game "
+                + "into this instance.");
         }
         try (GameZipView view = new GameZipView(zipPath)) {
             return GameManifest.parse(view.openManifest(), zipPath.getFileName().toString(), zipPath);

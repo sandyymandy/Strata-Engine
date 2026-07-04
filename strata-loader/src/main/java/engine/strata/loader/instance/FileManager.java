@@ -38,7 +38,7 @@ import java.util.List;
  * <pre>{@code
  * FileManager fm = FileManagerContext.get();
  * Path jars     = fm.pluginsDir();
- * Path manifest = fm.gameManifest(Identifier.of("my_studio:my_game"));
+ * Path gameZip  = fm.gameZip();
  * Path cfg      = fm.pluginConfig(Identifier.of("my_plugin:core"), "settings.json");
  * }</pre>
  */
@@ -56,46 +56,21 @@ public interface FileManager {
     Path rootDir();
 
     // ===============================================================
-    // Games
+    // Game
     // ===============================================================
 
     /**
-     * Returns the {@code /games} directory containing all installed game folders.
+     * Returns the single {@code game.zip} archive at the instance root.
+     * Every instance holds exactly one game — the legacy {@code /games}
+     * subfolder structure no longer exists. The manifest, icon, and banner
+     * are read virtually from this archive via
+     * {@link engine.strata.loader.resource.GameZipView}; nothing is extracted
+     * to disk except missing plugins/addons provisioned by
+     * {@link engine.strata.loader.instance.GameZipInstaller}.
      *
-     * @return the games directory {@link Path}.
+     * @return the {@code game.zip} {@link Path} at the instance root.
      */
-    Path gamesDir();
-
-    /**
-     * Returns the root directory for a specific installed game, resolved from
-     * its {@link Identifier} via @{link Identifier#toPath()}.
-     *
-     * <p>Example: {@code Identifier.of("my_studio:demo")} →
-     * {@code games/my_studio/demo/}.
-     *
-     * @param gameId the game's {@link Identifier}.
-     * @return the game's root directory {@link Path}.
-     */
-    Path gameDir(Identifier gameId);
-
-    /**
-     * Returns the {@code manifest.json} path for a specific game installed
-     * as an unpacked directory. For zip-based games, use
-     * {@link engine.strata.loader.resource.GameZipView} to read the manifest
-     * directly from the zip without this path.
-     *
-     * @param gameId the game's {@link Identifier}.
-     * @return the manifest file {@link Path} inside the unpacked game folder.
-     */
-    Path gameManifest(Identifier gameId);
-
-    /**
-     * Lists all installed game directories directly inside {@code /games}.
-     *
-     * @return an unmodifiable sorted list of game directory {@link Path Paths};
-     *         may be empty.
-     */
-    List<Path> installedGames();
+    Path gameZip();
 
     // ===============================================================
     // Plugins

@@ -1,15 +1,63 @@
 // strata-core/build.gradle
 // strata-core is the concrete implementation layer that builds on top of
-// strata-api. This is where engine systems such as rendering and physics
-// are expected to live, keeping strata-loader entirely decoupled from
-// game logic. Currently a scaffold — no concrete systems implemented yet.
+// strata-api. It houses the heavyweight engine systems — most notably the
+// Helios deferred PBR render engine — keeping strata-loader entirely
+// decoupled from graphics logic. All Vulkan/GLFW access is confined to the
+// engine.helios package; nothing here leaks a Vk* or GLFW type to callers.
 plugins {
     id 'java-library'
+}
+
+// ===============================================================
+// LWJGL / Vulkan native platform detection
+// ===============================================================
+// Helios drives Vulkan through LWJGL. Native binaries are platform-specific,
+// so the correct natives classifier is resolved dynamically from the host
+// OS/arch rather than hardcoded. Fail-fast on an unsupported platform.
+def lwjglVersion = '3.3.3'
+def jomlVersion  = '1.10.8'
+
+def osName = System.getProperty('os.name').toLowerCase()
+def osArch = System.getProperty('os.arch').toLowerCase()
+def lwjglNatives = osName.contains('win') ? 'natives-windows' :
+        osName.contains('mac') ?
+                ((osArch.contains('aarch64') || osArch.contains('arm64')) ? 'natives-macos-arm64' : 'natives-macos') :
+        (osName.contains('nux') || osName.contains('nix')) ?
+                ((osArch.contains('aarch64') || osArch.contains('arm64')) ? 'natives-linux-arm64' : 'natives-linux') :
+        null
+if (lwjglNatives == null) {
+    throw new GradleException(
+            "Unsupported OS for LWJGL natives: os.name=${System.getProperty('os.name')}, " +
+            "os.arch=${System.getProperty('os.arch')}")
 }
 
 dependencies {
     // strata-core implements the strata-api contract
     api project(':strata-api')
+
+    // ===============================================================
+    // LWJGL — Vulkan device, GLFW windowing, STB image decode
+    // ===============================================================
+    // Managed by the LWJGL BOM so every module shares one coherent version.
+    implementation platform("org.lwjgl:lwjgl-bom:$lwjglVersion")
+
+    implementation 'org.lwjgl:lwjgl'
+    implementation 'org.lwjgl:lwjgl-vulkan'
+    implementation 'org.lwjgl:lwjgl-glfw'
+    implementation 'org.lwjgl:lwjgl-stb'
+
+    // Native binaries for the detected platform. Note: lwjgl-vulkan ships
+    // natives only on macOS (MoltenVK); Windows/Linux use the system Vulkan
+    // loader, so no vulkan natives classifier is requested there.
+    runtimeOnly "org.lwjgl:lwjgl::$lwjglNatives"
+    runtimeOnly "org.lwjgl:lwjgl-glfw::$lwjglNatives"
+    runtimeOnly "org.lwjgl:lwjgl-stb::$lwjglNatives"
+    if (lwjglNatives.startsWith('natives-macos')) {
+        runtimeOnly "org.lwjgl:lwjgl-vulkan::$lwjglNatives"
+    }
+
+    // JOML — math types (Matrix4f, Vector3f/4f) used throughout Helios
+    api "org.joml:joml:$jomlVersion"
 
     // JUnit 5 for unit tests
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'

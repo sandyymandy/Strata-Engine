@@ -10,17 +10,16 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 
 /**
- * Resolves and owns all directory paths for a StrataEngine instance.
+ * Resolves and owns all directory paths for a single-game StrataEngine
+ * instance.
  *
- * <p>The instance root defaults to the OS roaming directory:
- * <ul>
- *   <li>Windows: {@code %APPDATA%\.strataengine}</li>
- *   <li>macOS: {@code ~/Library/Application Support/.strataengine}</li>
- *   <li>Linux: {@code ~/.strataengine}</li>
- * </ul>
+ * <p>The launcher always spawns the loader with an explicit
+ * {@code --gameInstance <path>} argument pointing at the isolated instance
+ * root it created (see the launcher's Instance/InstanceManager). This class
+ * no longer falls back to an OS-wide roaming directory scan — every instance
+ * is one game, and the launcher owns instance creation exclusively.
  *
- * <p>Every path can be overridden at launch via {@code --gameDir <path>}.
- * All paths use {@link java.nio.file.Path} — {@code java.io.File} is never used.
+ * <p>All paths use {@link java.nio.file.Path} — {@code java.io.File} is never used.
  *
  * <p>The {@code .temp} directory is marked hidden on all platforms. On Windows
  * this requires an explicit {@code dos:hidden} attribute since the {@code .}
@@ -30,8 +29,11 @@ public final class InstanceDirectory {
 
     private static final Logger LOG = StrataLogger.get(InstanceDirectory.class);
 
-    /** CLI argument key for overriding the instance root. */
-    public static final String ARG_GAME_DIR = "--gameDir";
+    /** CLI argument key supplying the isolated game instance root. */
+    public static final String ARG_GAME_INSTANCE = "--gameInstance";
+
+    /** Fixed name of the single game archive expected at the instance root. */
+    public static final String GAME_ZIP_NAME = "game.zip";
 
     private static final String TEMP_DIR_NAME = ".temp";
 
@@ -42,28 +44,29 @@ public final class InstanceDirectory {
     // ===============================================================
 
     /**
-     * Resolves the instance root from the provided CLI args array,
-     * falling back to the OS roaming directory if {@code --gameDir} is absent.
+     * Resolves the instance root from the provided CLI args array.
      *
      * @param args the raw command-line arguments.
      * @return a fully initialised {@link InstanceDirectory}.
+     * @throws StrataBootException if {@code --gameInstance <path>} was not supplied.
      */
     public static InstanceDirectory resolve(String[] args) {
         Path root = null;
 
         for (int i = 0; i < args.length - 1; i++) {
-            if (ARG_GAME_DIR.equals(args[i])) {
+            if (ARG_GAME_INSTANCE.equals(args[i])) {
                 root = Paths.get(args[i + 1]);
-                LOG.info("[InstanceDirectory] - Resolved - Root overridden via CLI: {}",
+                LOG.info("[InstanceDirectory] - Resolved - Instance root: {}",
                     root.toAbsolutePath());
                 break;
             }
         }
 
         if (root == null) {
-            root = resolveOsDefault();
-            LOG.info("[InstanceDirectory] - Resolved - Using OS default root: {}",
-                root.toAbsolutePath());
+            throw new StrataBootException(
+                "[InstanceDirectory] - Fatal - Missing required '" + ARG_GAME_INSTANCE
+                + " <path>' argument. The loader must be launched by the StrataEngine "
+                + "launcher, which always supplies the isolated instance root.");
         }
 
         return new InstanceDirectory(root);
@@ -81,10 +84,14 @@ public final class InstanceDirectory {
     /** @return the instance root directory. */
     public Path root()    { return root; }
 
-    /** @return directory containing installed game folders (zips or unpacked directories). */
-    public Path games()   { return root.resolve("games"); }
+    /**
+     * @return the single {@code game.zip} archive at the instance root.
+     *         Every instance holds exactly one game — the legacy
+     *         {@code /games} subfolder no longer exists.
+     */
+    public Path gameZip() { return root.resolve(GAME_ZIP_NAME); }
 
-    /** @return directory containing plugin JARs shared across all games in this instance. */
+    /** @return directory containing plugin JARs for this instance's game. */
     public Path plugins() { return root.resolve("plugins"); }
 
     /** @return directory containing add-on folders or zips. */
@@ -110,7 +117,7 @@ public final class InstanceDirectory {
     // ===============================================================
 
     private void createDirectories() {
-        Path[] dirs = { root, games(), plugins(), addons(), saves(), configs() };
+        Path[] dirs = { root, plugins(), addons(), saves(), configs() };
         for (Path dir : dirs) {
             createDir(dir, false);
         }
@@ -148,25 +155,4 @@ public final class InstanceDirectory {
         }
     }
 
-    // ===============================================================
-    // OS Default Resolution
-    // ===============================================================
-
-    private static Path resolveOsDefault() {
-        String os = System.getProperty("os.name", "").toLowerCase();
-
-        if (os.contains("win")) {
-            String appData = System.getenv("APPDATA");
-            if (appData != null) return Paths.get(appData, ".strataengine");
-            return Paths.get(System.getProperty("user.home"), "AppData", "Roaming", ".strataengine");
-        }
-
-        if (os.contains("mac")) {
-            return Paths.get(System.getProperty("user.home"),
-                "Library", "Application Support", ".strataengine");
-        }
-
-        // Linux / other Unix
-        return Paths.get(System.getProperty("user.home"), ".strataengine");
-    }
 }

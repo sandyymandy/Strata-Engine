@@ -1,0 +1,220 @@
+package engine.helios.rendering;
+
+import engine.helios.addon.ShaderPack;
+import engine.helios.backend.GraphicsApi;
+import engine.helios.backend.RenderBackend;
+import engine.helios.backend.RenderSurface;
+import engine.helios.backend.glfw.GlfwVulkanSurface;
+import engine.helios.backend.vulkan.VulkanBackend;
+import engine.helios.rendering.camera.CameraView;
+import engine.helios.rendering.frame.GeometrySubmitter;
+import engine.helios.rendering.light.SceneLighting;
+import engine.helios.rendering.mesh.GpuMesh;
+import engine.helios.rendering.mesh.MeshData;
+import engine.helios.util.HeliosLog;
+import engine.helios.util.RenderInitException;
+import engine.strata.api.resource.ResourceManager;
+
+// ===============================================================
+// HeliosRenderEngine
+// ===============================================================
+
+/**
+ * The public entry point into the Helios render engine.
+ *
+ * <p>Helios is the heavyweight rendering system that lives in {@code strata-core}
+ * per the master architecture, keeping the Loader entirely free of graphics
+ * logic. This facade is the <em>only</em> type Strata Core is expected to hold:
+ * it wires a presentable {@link RenderSurface} to a Vulkan {@link RenderBackend}
+ * and exposes a small, API-agnostic surface for uploading geometry, activating
+ * PBR shader packs, and driving frames.
+ *
+ * <p>Every heavier concern &mdash; the Vulkan instance/device/swapchain, the
+ * deferred G-buffer, the render passes, and all synchronization &mdash; is owned
+ * behind the backend abstraction. No {@code Vk*} or GLFW type is ever exposed
+ * from this class, which is what keeps Strata Core rendering-API-agnostic.
+ *
+ * <p>Typical lifecycle, driven from the Base Plugin's load phase:
+ * <pre>{@code
+ * HeliosRenderEngine engine = HeliosRenderEngine.create(
+ *         RenderEngineConfig.windowed("StrataEngine", 1280, 720), resources);
+ * engine.useShaderPack(ShaderPack.DEFAULT);
+ * GpuMesh mesh = engine.uploadMesh(meshData);
+ * while (!engine.shouldClose()) {
+ *     engine.pollEvents();
+ *     engine.renderFrame(camera, lighting, dt, partialTicks, (frame, draws) -> {
+ *         draws.draw(mesh, material, transform);
+ *     });
+ * }
+ * engine.shutdown();
+ * }</pre>
+ */
+public final class HeliosRenderEngine {
+
+    private static final HeliosLog LOG = HeliosLog.of("Engine");
+
+    private final RenderEngineConfig config;
+    private final RenderSurface surface;
+    private final RenderBackend backend;
+
+    private boolean shutdown = false;
+
+    // ===============================================================
+    // Construction
+    // ===============================================================
+
+    private HeliosRenderEngine(RenderEngineConfig config,
+                               RenderSurface surface,
+                               RenderBackend backend) {
+        this.config = config;
+        this.surface = surface;
+        this.backend = backend;
+    }
+
+    /**
+     * Creates and fully initializes a render engine for the given configuration.
+     *
+     * <p>The surface implementation is chosen from {@link RenderEngineConfig#api()},
+     * the Vulkan backend is created against the shared addon
+     * {@link ResourceManager} (the source of all streamed shader SPIR-V), and the
+     * device/swapchain/G-buffer are brought up before this returns. Any failure
+     * along the way fails fast with a {@link RenderInitException}.
+     *
+     * @param config    the engine configuration.
+     * @param resources the addon virtual filesystem used for shader/texture streaming.
+     * @return a ready-to-drive render engine.
+     */
+    public static HeliosRenderEngine create(RenderEngineConfig config, ResourceManager resources) {
+        if (config == null) {
+            throw new RenderInitException(
+                    "[Engine] - Error - RenderEngineConfig must not be null");
+        }
+        if (resources == null) {
+            throw new RenderInitException(
+                    "[Engine] - Error - A ResourceManager is required so Helios can stream "
+                            + "shader and texture assets from the addon virtual filesystem");
+        }
+
+        RenderSurface surface = createSurface(config);
+        RenderBackend backend = new VulkanBackend(resources);
+        backend.initialize(config, surface);
+
+        LOG.status("Ready", "Helios render engine created via {}", config.api());
+        return new HeliosRenderEngine(config, surface, backend);
+    }
+
+    private static RenderSurface createSurface(RenderEngineConfig config) {
+        return switch (config.api()) {
+            case GLFW_VULKAN -> new GlfwVulkanSurface(config);
+            case LWJGL_VULKAN -> throw new RenderInitException(
+                    "[Engine] - Error - LWJGL_VULKAN surface provider is not yet available; "
+                            + "use GraphicsApi.GLFW_VULKAN");
+        };
+    }
+
+    // ===============================================================
+    // Resources
+    // ===============================================================
+
+    /**
+     * Uploads CPU geometry into device-local GPU memory.
+     *
+     * @param data the CPU-side mesh payload.
+     * @return an opaque, disposable GPU mesh handle.
+     */
+    public GpuMesh uploadMesh(MeshData data) {
+        ensureLive();
+        return backend.uploadMesh(data);
+    }
+
+    /**
+     * Activates a PBR shader pack, streaming and validating every stage it names.
+     *
+     * <p>Because packs are resolved through the addon resource manager, calling
+     * this after an addon reload re-binds the pipeline to the overriding pack,
+     * which is the mechanism behind shader hot-swap.
+     *
+     * @param pack the shader pack to activate (e.g. {@link ShaderPack#DEFAULT}).
+     */
+    public void useShaderPack(ShaderPack pack) {
+        ensureLive();
+        backend.useShaderPack(pack);
+    }
+
+    // ===============================================================
+    // Frame Loop
+    // ===============================================================
+
+    /**
+     * Renders one deferred frame, invoking {@code submitter} to collect geometry.
+     *
+     * @param camera       the camera view for this frame.
+     * @param lighting     the scene lighting for this frame.
+     * @param deltaSeconds wall-clock seconds since the previous frame.
+     * @param partialTicks fixed-tick interpolation factor in {@code [0,1]}.
+     * @param submitter    the callback that enqueues visible geometry.
+     */
+    public void renderFrame(CameraView camera,
+                            SceneLighting lighting,
+                            float deltaSeconds,
+                            float partialTicks,
+                            GeometrySubmitter submitter) {
+        ensureLive();
+        backend.renderFrame(camera, lighting, deltaSeconds, partialTicks, submitter);
+    }
+
+    /**
+     * Pumps the surface's platform event queue. Call once per frame.
+     */
+    public void pollEvents() {
+        ensureLive();
+        surface.pollEvents();
+    }
+
+    /**
+     * @return {@code true} once the surface has been asked to close.
+     */
+    public boolean shouldClose() {
+        return surface.shouldClose();
+    }
+
+    // ===============================================================
+    // Lifecycle
+    // ===============================================================
+
+    /**
+     * Blocks until all GPU work is complete. Call before a hot-swap reload that
+     * re-streams addon assets in use by in-flight frames.
+     */
+    public void waitIdle() {
+        ensureLive();
+        backend.waitIdle();
+    }
+
+    /**
+     * Tears down the backend and surface, releasing every GPU and window
+     * resource. Idempotent.
+     */
+    public void shutdown() {
+        if (shutdown) {
+            return;
+        }
+        backend.shutdown();
+        shutdown = true;
+        LOG.status("Shutdown", "Helios render engine shut down");
+    }
+
+    /**
+     * @return the configuration this engine was created with.
+     */
+    public RenderEngineConfig config() {
+        return config;
+    }
+
+    private void ensureLive() {
+        if (shutdown) {
+            throw new RenderInitException(
+                    "[Engine] - Error - Render engine has been shut down and cannot be reused");
+        }
+    }
+}

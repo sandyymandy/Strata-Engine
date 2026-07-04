@@ -18,7 +18,7 @@ import java.util.zip.ZipFile;
  * <p>Game zips use the following root layout:
  * <pre>
  * my_game.zip
- * ├── manifest.json       ← parsed into GameManifest
+ * ├── game_manifest.json  ← parsed into GameManifest
  * ├── icon.png            ← launcher tile icon
  * ├── banner.png          ← launcher tile banner
  * ├── plugins/            ← plugin JARs bundled with the game
@@ -29,9 +29,9 @@ import java.util.zip.ZipFile;
  *
  * <p>Nothing is extracted. All reads are via {@link InputStream} directly
  * from the open {@link ZipFile}. The launcher uses this class to read
- * {@code manifest.json}, {@code icon.png}, and {@code banner.png} for its
- * game selection UI. The loader uses it during boot to provision any missing
- * plugins or addons into the instance folders.
+ * {@code game_manifest.json}, {@code icon.png}, and {@code banner.png} for
+ * its game selection UI. The loader uses it during boot to provision any
+ * missing plugins or addons into the instance folders.
  *
  * <p>Must be closed after use to release the underlying {@link ZipFile}.
  */
@@ -39,7 +39,7 @@ public final class GameZipView implements Closeable {
 
     private static final Logger LOG = StrataLogger.get(GameZipView.class);
 
-    public static final String MANIFEST_ENTRY = "manifest.json";
+    public static final String MANIFEST_ENTRY = "game_manifest.json";
     public static final String ICON_ENTRY     = "icon.png";
     public static final String BANNER_ENTRY   = "banner.png";
     public static final String PLUGINS_PREFIX = "plugins/";
@@ -76,7 +76,7 @@ public final class GameZipView implements Closeable {
     /**
      * Returns whether the given entry path exists inside this zip.
      *
-     * @param entryPath the root-relative entry path (e.g. {@code "manifest.json"}).
+     * @param entryPath the root-relative entry path (e.g. {@code "game_manifest.json"}).
      * @return {@code true} if the entry exists.
      */
     public boolean hasEntry(String entryPath) {
@@ -98,7 +98,7 @@ public final class GameZipView implements Closeable {
     }
 
     /**
-     * Opens {@code manifest.json} from the zip root.
+     * Opens {@code game_manifest.json} from the zip root.
      *
      * @return an open {@link InputStream} to the manifest.
      * @throws StrataBootException if the manifest is missing.

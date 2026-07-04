@@ -43,26 +43,11 @@ public final class LocalFileManager implements FileManager {
     public Path rootDir() { return instance.root(); }
 
     // ===============================================================
-    // Games
+    // Game
     // ===============================================================
 
     @Override
-    public Path gamesDir() { return instance.games(); }
-
-    @Override
-    public Path gameDir(Identifier gameId) {
-        return instance.games().resolve(gameId.toPath());
-    }
-
-    @Override
-    public Path gameManifest(Identifier gameId) {
-        return gameDir(gameId).resolve("manifest.json");
-    }
-
-    @Override
-    public List<Path> installedGames() {
-        return listDirectories(instance.games(), "games");
-    }
+    public Path gameZip() { return instance.gameZip(); }
 
     // ===============================================================
     // Plugins

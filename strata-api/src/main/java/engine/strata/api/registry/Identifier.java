@@ -276,7 +276,7 @@ public final class Identifier {
      * @param base the root directory prefix (e.g. {@code "assets"}, {@code "data"}).
      * @return the full path string {@code "<base>/<namespace>/<path>"}.
      */
-    public String getResourcePath(String base) { return base + "/" + toPath(); }
+    public String getResourcePath(String base) { return base + "/" + namespace + "/" + path; }
 
     // ===============================================================
     // Equality

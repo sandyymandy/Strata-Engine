@@ -1,0 +1,102 @@
+package engine.helios.backend;
+
+import engine.helios.addon.ShaderPack;
+import engine.helios.rendering.RenderEngineConfig;
+import engine.helios.rendering.camera.CameraView;
+import engine.helios.rendering.frame.GeometrySubmitter;
+import engine.helios.rendering.light.SceneLighting;
+import engine.helios.rendering.mesh.GpuMesh;
+import engine.helios.rendering.mesh.MeshData;
+
+// ===============================================================
+// RenderBackend
+// ===============================================================
+
+/**
+ * The GPU device and frame-driving abstraction that Helios sits on top of.
+ *
+ * <p>Exactly one implementation exists today &mdash; the Vulkan backend &mdash;
+ * but every raw graphics call lives behind this interface. Strata Core (and even
+ * most of Helios) drives rendering purely through these API-agnostic methods:
+ * upload geometry, build shader programs from a pack, and render a frame by
+ * handing back a submitter. No {@code Vk*} type ever crosses this boundary.
+ *
+ * <p>The backend owns the swapchain, the deferred G-buffer, the render passes,
+ * the per-frame synchronization, and the command buffers. It recreates the
+ * swapchain and G-buffer transparently on surface resize.
+ */
+public interface RenderBackend {
+
+    // ===============================================================
+    // Lifecycle
+    // ===============================================================
+
+    /**
+     * Initializes the device, swapchain, deferred G-buffer, and per-frame
+     * synchronization primitives against the given surface.
+     *
+     * @param config  the engine configuration.
+     * @param surface the presentable surface to render into.
+     * @throws engine.helios.util.RenderInitException if device setup fails.
+     */
+    void initialize(RenderEngineConfig config, RenderSurface surface);
+
+    /**
+     * Blocks until the device is idle, then releases every GPU resource the
+     * backend owns. Idempotent.
+     */
+    void shutdown();
+
+    /**
+     * Blocks until all in-flight GPU work has completed. Used before disposing
+     * shared resources or performing a hot-swap reload.
+     */
+    void waitIdle();
+
+    // ===============================================================
+    // Resources
+    // ===============================================================
+
+    /**
+     * Uploads CPU geometry into device-local memory.
+     *
+     * @param data the CPU-side mesh payload.
+     * @return an opaque GPU mesh handle.
+     */
+    GpuMesh uploadMesh(MeshData data);
+
+    /**
+     * Compiles and links every pipeline program named by a shader pack, streaming
+     * each stage's SPIR-V from the addon virtual filesystem. Replaces the active
+     * pack; previously built programs for the old pack are scheduled for disposal
+     * once no longer in flight.
+     *
+     * @param pack the shader pack whose programs should become active.
+     * @throws engine.helios.util.RenderInitException if any stage fails to build.
+     */
+    void useShaderPack(ShaderPack pack);
+
+    // ===============================================================
+    // Frame
+    // ===============================================================
+
+    /**
+     * Renders one complete deferred frame: acquire an image, run the geometry
+     * pass (invoking {@code submitter}), run the lighting pass over the G-buffer,
+     * run the tonemap/present pass, and present.
+     *
+     * <p>If the swapchain is out of date (e.g. the surface resized), the backend
+     * recreates it and skips presentation for that frame rather than failing.
+     *
+     * @param camera       the camera view for this frame.
+     * @param lighting     the scene lighting for this frame.
+     * @param deltaSeconds wall-clock seconds since the previous frame.
+     * @param partialTicks fixed-tick interpolation factor in {@code [0,1]}.
+     * @param submitter    the callback that enqueues visible geometry.
+     */
+    void renderFrame(CameraView camera,
+                     SceneLighting lighting,
+                     float deltaSeconds,
+                     float partialTicks,
+                     GeometrySubmitter submitter);
+}

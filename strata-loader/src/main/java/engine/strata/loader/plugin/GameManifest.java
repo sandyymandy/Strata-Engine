@@ -13,18 +13,18 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 /**
- * Parsed representation of a game's {@code manifest.json}.
+ * Parsed representation of a game's {@code game_manifest.json}.
  *
- * <p>Games are distributed as {@code .zip} files containing at their root:
+ * <p>Every instance holds exactly one game, distributed as a single
+ * {@code game.zip} at the instance root, containing at its root:
  * <ul>
- *   <li>{@code manifest.json} — this descriptor.</li>
+ *   <li>{@code game_manifest.json} — this descriptor.</li>
  *   <li>{@code icon.png} — launcher tile icon (optional).</li>
  *   <li>{@code banner.png} — launcher tile banner (optional).</li>
  *   <li>{@code plugins/} — plugin JARs bundled with the game.</li>
@@ -109,28 +109,6 @@ public record GameManifest(
         } catch (IOException e) {
             throw new StrataBootException(
                 "[GameManifest] - Fatal - Failed to read manifest from: " + sourceName, e);
-        }
-    }
-
-    /**
-     * Loads and parses a manifest from a plain {@link Path} on disk
-     * (for backwards compatibility with unpacked game folders).
-     *
-     * @param path the path to the {@code manifest.json} file.
-     * @return a fully populated {@link GameManifest}.
-     * @throws StrataBootException if the file is missing or malformed.
-     */
-    public static GameManifest load(Path path) {
-        if (!Files.exists(path)) {
-            throw new StrataBootException(
-                "[GameManifest] - Fatal - manifest.json not found at: "
-                + path.toAbsolutePath());
-        }
-        try {
-            return parse(Files.newInputStream(path), path.toString(), null);
-        } catch (IOException e) {
-            throw new StrataBootException(
-                "[GameManifest] - Fatal - Could not open manifest at: " + path, e);
         }
     }
 
