@@ -15,6 +15,7 @@ import static org.lwjgl.system.MemoryStack.stackPush;
 import static org.lwjgl.vulkan.KHRSurface.*;
 import static org.lwjgl.vulkan.KHRSwapchain.VK_KHR_SWAPCHAIN_EXTENSION_NAME;
 import static org.lwjgl.vulkan.VK10.*;
+import static org.lwjgl.vulkan.VK13.VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
 
 // ===============================================================
 // VulkanDevice
@@ -67,11 +68,25 @@ final class VulkanDevice {
             VkPhysicalDeviceFeatures features = VkPhysicalDeviceFeatures.calloc(stack);
             features.samplerAnisotropy(true);
 
+            /*
+             * The deferred renderer records with vkCmdBeginRendering/EndRendering
+             * instead of VkRenderPass objects, which requires the Vulkan 1.3
+             * dynamicRendering feature to be explicitly enabled at device
+             * creation. It is chained through pNext; the base feature set stays in
+             * pEnabledFeatures (legal as long as VkPhysicalDeviceFeatures2 is not
+             * also used in the chain).
+             */
+            VkPhysicalDeviceVulkan13Features vulkan13Features =
+                    VkPhysicalDeviceVulkan13Features.calloc(stack)
+                            .sType(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES)
+                            .dynamicRendering(true);
+
             PointerBuffer deviceExtensions = stack.pointers(
                     stack.UTF8(VK_KHR_SWAPCHAIN_EXTENSION_NAME));
 
             VkDeviceCreateInfo deviceInfo = VkDeviceCreateInfo.calloc(stack)
                     .sType(VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO)
+                    .pNext(vulkan13Features)
                     .pQueueCreateInfos(queueInfo)
                     .pEnabledFeatures(features)
                     .ppEnabledExtensionNames(deviceExtensions);

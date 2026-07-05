@@ -77,7 +77,8 @@ jar {
     manifest {
         attributes(
             'Implementation-Title': 'StrataCore',
-            'Implementation-Version': project.version
+            'Implementation-Version': project.version,
+            'Enable-Native-Access': 'ALL-UNNAMED'
         )
     }
 }
@@ -101,17 +102,28 @@ application {
 
 def isMacOs = System.getProperty('os.name').toLowerCase().contains('mac')
 
-tasks.named('run') {
-    description = 'Runs the engine directly in developer mode via DevLauncher.'
-    /*
-     * LWJGL loads native libraries via restricted methods; on JDK 24+ this
-     * requires explicit native-access grants to avoid runtime warnings (and
-     * eventual hard failures). Applied to the unnamed module the app runs in.
-     */
+/**
+ * Applies the JVM flags every developer launch of the engine needs, to
+ * <em>all</em> {@code JavaExec} tasks rather than only the {@code run} task.
+ *
+ * <p>LWJGL loads native libraries through restricted {@code java.lang.System}
+ * methods; on JDK 24+ that triggers a runtime warning (and a hard failure in a
+ * future release) unless native access is granted to the unnamed module. IDEs
+ * such as IntelliJ execute a main class by generating their own synthetic
+ * {@code JavaExec} task, which does not inherit the {@code run} task's
+ * configuration &mdash; so the grant is applied across every {@code JavaExec}
+ * task here to cover both {@code ./gradlew run} and "run main()" from the IDE.
+ * On macOS GLFW additionally requires ownership of the first thread.
+ */
+tasks.withType(JavaExec).configureEach {
     jvmArgs += ['--enable-native-access=ALL-UNNAMED']
     if (isMacOs) {
         jvmArgs += ['-XstartOnFirstThread']
     }
+}
+
+tasks.named('run') {
+    description = 'Runs the engine directly in developer mode via DevLauncher.'
 }
 
 tasks.register('runDev') {

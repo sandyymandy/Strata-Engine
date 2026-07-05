@@ -1,0 +1,168 @@
+package engine.strata.core.input;
+
+import engine.strata.core.util.CoreLogger;
+import org.apache.logging.log4j.Logger;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.HashMap;
+import java.util.Map;
+
+// ===============================================================
+// InputSystem
+// ===============================================================
+
+/**
+ * Bridges GLFW keyboard, mouse-button, and cursor input to the engine's
+ * {@link Keybind} layer, and exposes per-frame mouse-look deltas for camera
+ * control.
+ *
+ * <p>Where the original StrataEngine routed input through an event bus, this
+ * adaptation attaches GLFW callbacks to the window handle directly, keeping the
+ * dependency surface small for the new engine. Keys and mouse buttons share one
+ * keyspace: mouse buttons are offset by {@link #MOUSE_OFFSET} via
+ * {@link #ofMouse(int)} so a single {@code int -> Keybind} map covers both.
+ *
+ * <p>All registered bindings are pulled automatically from {@link Keybinds} at
+ * construction. {@link #update()} and {@link #tick()} sample every binding for
+ * the frame and tick paths respectively; {@link #consumeMouseDelta(float[])}
+ * returns and clears the accumulated cursor movement since the last frame.
+ */
+public final class InputSystem {
+
+    private static final Logger LOG = CoreLogger.get(InputSystem.class);
+
+    /** Offset added to a mouse button code to place it in the shared keyspace. */
+    public static final int MOUSE_OFFSET = 500;
+
+    private final Map<Integer, Keybind> keybinds = new HashMap<>();
+
+    private final long window;
+
+    private double lastCursorX;
+    private double lastCursorY;
+    private boolean cursorInitialized = false;
+    private double accumulatedDx = 0.0;
+    private double accumulatedDy = 0.0;
+
+    private boolean cursorCaptured = false;
+
+    // ===============================================================
+    // Construction
+    // ===============================================================
+
+    /**
+     * Attaches input callbacks to the given GLFW window and registers every
+     * built-in keybind.
+     *
+     * @param window the GLFW window handle from the render surface.
+     */
+    public InputSystem(long window) {
+        this.window = window;
+        for (Keybind bind : Keybinds.registered()) {
+            keybinds.put(bind.key(), bind);
+        }
+        attachCallbacks();
+        LOG.info("[Input] - Init - Input system attached ({} keybinds)", keybinds.size());
+    }
+
+    /** @return a mouse code placed in the shared key/button keyspace. */
+    public static int ofMouse(int button) {
+        return MOUSE_OFFSET + button;
+    }
+
+    // ===============================================================
+    // GLFW Callbacks
+    // ===============================================================
+
+    private void attachCallbacks() {
+        GLFW.glfwSetKeyCallback(window, (win, key, scancode, action, mods) -> {
+            if (action == GLFW.GLFW_PRESS) {
+                dispatch(key, true);
+            } else if (action == GLFW.GLFW_RELEASE) {
+                dispatch(key, false);
+            }
+        });
+
+        GLFW.glfwSetMouseButtonCallback(window, (win, button, action, mods) -> {
+            int code = MOUSE_OFFSET + button;
+            if (action == GLFW.GLFW_PRESS) {
+                dispatch(code, true);
+            } else if (action == GLFW.GLFW_RELEASE) {
+                dispatch(code, false);
+            }
+        });
+
+        GLFW.glfwSetCursorPosCallback(window, (win, xpos, ypos) -> {
+            if (!cursorInitialized) {
+                lastCursorX = xpos;
+                lastCursorY = ypos;
+                cursorInitialized = true;
+                return;
+            }
+            accumulatedDx += xpos - lastCursorX;
+            accumulatedDy += ypos - lastCursorY;
+            lastCursorX = xpos;
+            lastCursorY = ypos;
+        });
+    }
+
+    private void dispatch(int code, boolean pressed) {
+        Keybind bind = keybinds.get(code);
+        if (bind != null) {
+            bind.setPressed(pressed);
+        }
+    }
+
+    // ===============================================================
+    // Cursor Capture
+    // ===============================================================
+
+    /**
+     * Captures the cursor for mouse-look (hidden, locked to the window) or
+     * releases it back to the desktop.
+     *
+     * @param captured {@code true} to capture for look control.
+     */
+    public void setCursorCaptured(boolean captured) {
+        this.cursorCaptured = captured;
+        GLFW.glfwSetInputMode(window, GLFW.GLFW_CURSOR,
+                captured ? GLFW.GLFW_CURSOR_DISABLED : GLFW.GLFW_CURSOR_NORMAL);
+        cursorInitialized = false;
+        accumulatedDx = 0.0;
+        accumulatedDy = 0.0;
+    }
+
+    public boolean isCursorCaptured() {
+        return cursorCaptured;
+    }
+
+    /**
+     * Returns the accumulated cursor movement since the last call and resets it.
+     *
+     * @param out a two-element array; {@code out[0]} receives dx, {@code out[1]} dy.
+     */
+    public void consumeMouseDelta(float[] out) {
+        out[0] = (float) accumulatedDx;
+        out[1] = (float) accumulatedDy;
+        accumulatedDx = 0.0;
+        accumulatedDy = 0.0;
+    }
+
+    // ===============================================================
+    // Sampling
+    // ===============================================================
+
+    /** Samples every binding's per-frame state. Call once per render frame. */
+    public void update() {
+        for (Keybind bind : keybinds.values()) {
+            bind.update();
+        }
+    }
+
+    /** Samples every binding's per-tick state. Call once per fixed tick. */
+    public void tick() {
+        for (Keybind bind : keybinds.values()) {
+            bind.tick();
+        }
+    }
+}

@@ -2,6 +2,7 @@ package engine.strata.core.dev;
 
 import engine.helios.backend.GraphicsApi;
 import engine.helios.rendering.RenderEngineConfig;
+import engine.strata.core.input.InputSystem;
 import engine.helios.util.HeliosLog;
 import engine.strata.api.resource.AddonPackFactory;
 import engine.strata.api.resource.ResourceManager;
@@ -93,7 +94,14 @@ public final class DevLauncher {
 
         StrataEngine engine = StrataEngine.boot(
                 config, shaderCacheDir, StrataEngine.DEFAULT_TICKS_PER_SECOND);
-        engine.run(new SpinningTriangleDemo());
+
+        /*
+         * The input system attaches GLFW callbacks to the live window, so it is
+         * created after the engine (and its window) exist but before the loop
+         * starts. The voxel demo drives its fly camera from this input.
+         */
+        InputSystem input = new InputSystem(engine.renderEngine().windowHandle());
+        engine.run(new VoxelWorldDemo(input, 20260704L));
 
         LOG.status("Exit", "Developer session ended cleanly");
     }

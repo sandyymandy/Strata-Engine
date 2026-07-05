@@ -227,6 +227,17 @@ public final class HeliosRenderEngine {
         return config;
     }
 
+    /**
+     * Returns the native GLFW window handle backing the render surface, for
+     * subsystems that attach their own window callbacks (such as the input
+     * system). Zero if the surface has no native window.
+     *
+     * @return the GLFW window handle.
+     */
+    public long windowHandle() {
+        return surface.nativeWindowHandle();
+    }
+
     private void ensureLive() {
         if (shutdown) {
             throw new RenderInitException(
