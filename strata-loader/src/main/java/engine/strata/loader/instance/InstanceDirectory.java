@@ -79,9 +79,16 @@ public final class InstanceDirectory {
         }
 
         if (root == null && dev) {
-            root = Paths.get("").toAbsolutePath();
+            /*
+             * Developer mode nests the instance under a 'run' subfolder of the
+             * working directory rather than using the working directory itself.
+             * This keeps the generated instance layout (.temp, plugins, configs)
+             * out of the project workspace, mirroring the conventional 'run'
+             * directory of modding toolchains.
+             */
+            root = Paths.get("run").toAbsolutePath();
             LOG.info("[InstanceDirectory] - Dev - Developer mode; instance root is the "
-                    + "working directory: {}", root);
+                    + "'run' directory: {}", root);
         }
 
         if (root == null) {

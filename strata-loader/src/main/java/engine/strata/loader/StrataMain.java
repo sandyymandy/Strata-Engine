@@ -26,14 +26,7 @@ public final class StrataMain {
      * @param args command-line arguments forwarded to {@link BootstrapEngine}.
      */
     public static void main(String[] args) {
-        /*
-         * Print the banner directly to stdout, bypassing Log4j2.
-         * Routing through LOG.info() prepends a full timestamp/level/logger
-         * prefix to each line, which breaks the box-drawing alignment.
-         */
-        System.out.println("╔══════════════════════════════════════════╗");
-        System.out.println("║    StrataEngine Loader v" + BuildInfo.VERSION + "         ║");
-        System.out.println("╚══════════════════════════════════════════╝");
+        printBanner();
 
         try {
             BootstrapEngine bootstrap = new BootstrapEngine(args);
@@ -45,5 +38,25 @@ public final class StrataMain {
             LOG.fatal("[StrataMain] - Fatal - Unexpected crash during boot.", t);
             System.exit(2);
         }
+    }
+
+    // ===============================================================
+    // Banner
+    // ===============================================================
+
+    private static void printBanner() {
+        java.io.PrintStream out = new java.io.PrintStream(
+                new java.io.FileOutputStream(java.io.FileDescriptor.out),
+                true, java.nio.charset.StandardCharsets.UTF_8);
+        out.println("________________________________________________________________________");
+        out.println("   _____ _             _        ______             _            ");
+        out.println("  / ____| |           | |      |  ____|           (_)           ");
+        out.println(" | (___ | |_ _ __ __ _| |_ __ _| |__   _ __   __ _ _ _ __   ___ ");
+        out.println("  \\___ \\| __| '__/ _` | __/ _` |  __| | '_ \\ / _` | | '_ \\ / _ \\");
+        out.println("  ____) | |_| | | (_| | || (_| | |____| | | | (_| | | | | |  __/");
+        out.println(" |_____/ \\__|_|  \\__,_|\\__\\__,_|______|_| |_|\\__, |_|_| |_|\\___|");
+        out.println("                                             |___/");
+        out.println("L O A D E R: v" + BuildInfo.VERSION);
+        out.println("________________________________________________________________________");
     }
 }

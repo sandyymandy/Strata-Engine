@@ -4,47 +4,11 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="Added bindless textures.">
-      <change afterPath="$PROJECT_DIR$/gradle/wrapper/gradle-wrapper.jar" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/gradlew" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/gradlew.bat" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-api/src/main/java/engine/strata/api/entrypoint/ClientEntrypoint.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-api/src/main/java/engine/strata/api/instance/InstancePaths.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/bootstrap/CoreBootstrapEntrypoint.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/bootstrap/CoreClientEntrypoint.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/bootstrap/CoreResourceEntrypoint.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/StrataClient.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/backend/ClientBackEnd.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/frontend/ClientFrontEnd.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/frontend/render/Camera.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/frontend/render/MasterRenderer.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/frontend/render/RenderPipeline.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/entity/Entities.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/entity/Entity.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/entity/EntityKey.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/entity/entities/PlayerEntity.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/World.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/strata.plugin.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/.gitignore" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/gradle/wrapper/gradle-wrapper.properties" beforeDir="false" afterPath="$PROJECT_DIR$/gradle/wrapper/gradle-wrapper.properties" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/build.gradle" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/build.gradle" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/loop/GameApplication.java" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/loop/RenderLoop.java" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/StrataEngine.java" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/dev/DevLauncher.java" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/dev/FlyCamera.java" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/dev/SpinningTriangleDemo.java" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/dev/VoxelWorldDemo.java" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/log4j2.xml" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/log4j2.xml" afterDir="false" />
+    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="Changed the world system to match the original engine.">
       <change beforePath="$PROJECT_DIR$/strata-loader/build.gradle" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/build.gradle" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/BootstrapEngine.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/BootstrapEngine.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/StrataMain.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/StrataMain.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/instance/InstanceDirectory.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/instance/InstanceDirectory.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/DependencyConstraint.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/DependencyConstraint.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/GameManifest.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/GameManifest.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/PluginContainer.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/PluginContainer.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/PluginMeta.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/PluginMeta.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/PluginScanner.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/plugin/PluginScanner.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/mixin/MixinEngine.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/mixin/MixinEngine.java" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -326,7 +290,15 @@
       <option name="project" value="LOCAL" />
       <updated>1783307876207</updated>
     </task>
-    <option name="localTasksCounter" value="15" />
+    <task id="LOCAL-00015" summary="Changed the world system to match the original engine.">
+      <option name="closed" value="true" />
+      <created>1783323039286</created>
+      <option name="number" value="00015" />
+      <option name="presentableId" value="LOCAL-00015" />
+      <option name="project" value="LOCAL" />
+      <updated>1783323039286</updated>
+    </task>
+    <option name="localTasksCounter" value="16" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -355,6 +327,7 @@
     <MESSAGE value="Made triangle render." />
     <MESSAGE value="Made Tried adding chunks." />
     <MESSAGE value="Added bindless textures." />
-    <option name="LAST_COMMIT_MESSAGE" value="Added bindless textures." />
+    <MESSAGE value="Changed the world system to match the original engine." />
+    <option name="LAST_COMMIT_MESSAGE" value="Changed the world system to match the original engine." />
   </component>
 </project>

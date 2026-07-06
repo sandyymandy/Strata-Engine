@@ -67,10 +67,24 @@ public final class MixinEngine {
     // ===============================================================
 
     /**
-     * Bootstraps SpongePowered Mixin and registers all queued configs.
-     * After this call no further configs may be registered.
+     * Bootstraps SpongePowered Mixin and registers all queued configs, but only
+     * when at least one plugin actually declares a Mixin config.
      *
-     * @throws StrataBootException if Mixin bootstrap fails or any config fails to register.
+     * <p>Mixin is a bytecode-transformation framework: with no configs queued
+     * there is nothing to transform, so bootstrapping the transformation host is
+     * skipped entirely rather than started needlessly. This is not a silent
+     * failure &mdash; it is logged &mdash; and it is the correct behaviour for an
+     * engine that only patches classes when a plugin asks it to.
+     *
+     * <p>When configs <em>are</em> present, Mixin requires a runtime host service
+     * ({@link org.spongepowered.asm.service.IMixinService}). Mixin ships only the
+     * Minecraft LaunchWrapper and ModLauncher services, so a standalone engine
+     * must supply its own service integrated with the
+     * {@link engine.strata.loader.classloader.KnotClassLoader}. Until that service
+     * exists, a bootstrap failure here is fatal and reported with actionable
+     * context rather than swallowed.
+     *
+     * @throws StrataBootException if bootstrap or config registration fails.
      */
     public void initialise() {
         if (initialised) {
@@ -78,11 +92,24 @@ public final class MixinEngine {
                 "[MixinEngine] - Fatal - initialise() called more than once.");
         }
 
-        LOG.info("[MixinEngine] - Bootstrapping - Starting SpongePowered Mixin.");
+        if (configs.isEmpty()) {
+            initialised = true;
+            LOG.info("[MixinEngine] - Inactive - No plugin declared a Mixin config; "
+                + "skipping Mixin bootstrap (nothing to transform).");
+            return;
+        }
+
+        LOG.info("[MixinEngine] - Bootstrapping - Starting SpongePowered Mixin for {} config(s).",
+            configs.size());
         try {
             MixinBootstrap.init();
-        } catch (Exception e) {
-            throw new StrataBootException("[MixinEngine] - Fatal - Mixin bootstrap failed.", e);
+        } catch (Throwable t) {
+            throw new StrataBootException(
+                "[MixinEngine] - Fatal - Mixin bootstrap failed. Mixin 0.8.5 ships only the "
+                + "Minecraft LaunchWrapper and ModLauncher host services; a standalone engine "
+                + "must provide its own IMixinService integrated with the KnotClassLoader before "
+                + "runtime Mixin transformation can be used. A plugin declared a Mixin config, so "
+                + "this host is required. See SpongePowered/Mixin issue #46.", t);
         }
 
         for (String config : configs) {

@@ -13,6 +13,19 @@ dependencies {
     // SpongePowered Mixin — the bytecode transformer framework
     implementation 'org.spongepowered:mixin:0.8.5'
 
+    /*
+     * Mixin 0.8.5 declares Guava and ASM as provided/optional, expecting the host
+     * (normally a Minecraft launcher) to supply them, so Gradle does not pull them
+     * transitively. The loader is that host here, so they are added explicitly;
+     * without Guava, MixinBootstrap fails with NoClassDefFoundError on
+     * com.google.common.base.Strings during service initialisation.
+     */
+    implementation 'com.google.guava:guava:33.2.1-jre'
+    implementation 'org.ow2.asm:asm:9.7'
+    implementation 'org.ow2.asm:asm-tree:9.7'
+    implementation 'org.ow2.asm:asm-commons:9.7'
+    implementation 'org.ow2.asm:asm-util:9.7'
+
     // Log4j2 full runtime (API already pulled in via strata-api)
     implementation 'org.apache.logging.log4j:log4j-core:2.22.1'
     implementation 'org.apache.logging.log4j:log4j-slf4j2-impl:2.22.1'
@@ -66,6 +79,12 @@ tasks.register('runDev', JavaExec) {
     mainClass = 'engine.strata.loader.StrataMain'
     classpath = sourceSets.main.output + configurations.devRuntime
     args '--dev'
+    /*
+     * Run from the repository root, not the strata-loader module directory, so
+     * the developer 'run' instance folder is created at the workspace root where
+     * it is easy to find and ignore, rather than nested inside the module.
+     */
+    workingDir = rootProject.projectDir
     jvmArgs = application.applicationDefaultJvmArgs + ['--enable-native-access=ALL-UNNAMED']
     if (isMacOs) {
         jvmArgs += ['-XstartOnFirstThread']
