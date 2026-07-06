@@ -37,6 +37,41 @@ application {
     ]
 }
 
+// ===============================================================
+// Developer Run
+// ===============================================================
+/*
+ * A dedicated configuration that puts strata-core on the RUNTIME classpath only.
+ * The loader never compiles against core (the api boundary is preserved), but in
+ * developer mode the core must be resolvable at runtime so its
+ * strata.plugin.json and entrypoint classes load as the built-in base plugin.
+ * The 'runDev' task launches the loader with '--dev', so the working directory
+ * becomes the instance root and no packaged game.zip is required.
+ */
+configurations {
+    devRuntime {
+        extendsFrom runtimeClasspath
+    }
+}
+
+dependencies {
+    devRuntime project(':strata-core')
+}
+
+def isMacOs = System.getProperty('os.name').toLowerCase().contains('mac')
+
+tasks.register('runDev', JavaExec) {
+    group = 'application'
+    description = 'Runs the loader in developer mode with strata-core on the runtime classpath.'
+    mainClass = 'engine.strata.loader.StrataMain'
+    classpath = sourceSets.main.output + configurations.devRuntime
+    args '--dev'
+    jvmArgs = application.applicationDefaultJvmArgs + ['--enable-native-access=ALL-UNNAMED']
+    if (isMacOs) {
+        jvmArgs += ['-XstartOnFirstThread']
+    }
+}
+
 // Fat (shadow-style) jar without the shadow plugin — manual approach so
 // we keep the project dependency-free from extra plugins.
 jar {

@@ -46,7 +46,7 @@ import java.util.List;
  *   "game_id":          "my_studio:awesome_game",
  *   "game_name":        "My Awesome Game",
  *   "engine_version":   "0.1.0-alpha",
- *   "required_plugins": [ "strata:base", "my_plugin:core" ],
+ *   "required_plugins": [ "strata:core", "my_plugin:core" ],
  *   "required_addons":  [ "base_assets.zip" ]
  * }
  * }</pre>
@@ -61,6 +61,30 @@ public record GameManifest(
 ) {
     private static final Logger LOG  = StrataLogger.get(GameManifest.class);
     private static final Gson   GSON = new Gson();
+
+    // ===============================================================
+    // Developer Manifest
+    // ===============================================================
+
+    /**
+     * Builds a synthetic manifest for developer mode, where the engine boots
+     * against the working directory with no packaged {@code game.zip}.
+     *
+     * <p>It declares no required plugins or addons: in developer mode only the
+     * built-in base plugin runs, and any additional content is supplied by the
+     * developer's own classpath or instance directories rather than a manifest.
+     *
+     * @return a manifest describing an empty developer game.
+     */
+    public static GameManifest developer() {
+        return new GameManifest(
+                Identifier.of("strata", "dev"),
+                "Developer Environment",
+                "dev",
+                List.of(),
+                List.of(),
+                null);
+    }
 
     // ===============================================================
     // Parsing

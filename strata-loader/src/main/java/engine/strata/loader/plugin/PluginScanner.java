@@ -36,6 +36,44 @@ public final class PluginScanner {
     private PluginScanner() {}
 
     // ===============================================================
+    // Classpath (Built-in) Scanning
+    // ===============================================================
+
+    /**
+     * Scans the application classpath for built-in plugin descriptors.
+     *
+     * <p>Every {@code strata.plugin.json} visible on the classpath is parsed into
+     * a built-in {@link PluginContainer}. This is how the base plugin is
+     * discovered: as a jar placed next to the loader in production, or as the
+     * {@code strata-core} classes already on the classpath in developer mode.
+     * Both appear identically here, so no separate dev/prod code path is needed.
+     *
+     * @param loader the classloader whose resources to scan.
+     * @return the built-in plugins found on the classpath (possibly empty).
+     * @throws StrataBootException if a descriptor is present but malformed.
+     */
+    public static List<PluginContainer> scanClasspath(ClassLoader loader) {
+        List<PluginContainer> found = new ArrayList<>();
+        try {
+            java.util.Enumeration<java.net.URL> resources = loader.getResources(DESCRIPTOR);
+            while (resources.hasMoreElements()) {
+                java.net.URL url = resources.nextElement();
+                try (Reader reader = new InputStreamReader(
+                        url.openStream(), StandardCharsets.UTF_8)) {
+                    PluginMeta meta = PluginMeta.parse(reader, url.toString());
+                    found.add(PluginContainer.builtin(meta));
+                    LOG.info("[PluginScanner] - Builtin - Discovered classpath plugin '{}' at {}",
+                            meta.id(), url);
+                }
+            }
+        } catch (IOException e) {
+            throw new StrataBootException(
+                    "[PluginScanner] - Fatal - Failed scanning the classpath for built-in plugins", e);
+        }
+        return found;
+    }
+
+    // ===============================================================
     // Scanning
     // ===============================================================
 

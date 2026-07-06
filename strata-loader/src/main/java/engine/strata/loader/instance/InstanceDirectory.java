@@ -32,49 +32,79 @@ public final class InstanceDirectory {
     /** CLI argument key supplying the isolated game instance root. */
     public static final String ARG_GAME_INSTANCE = "--gameInstance";
 
+    /**
+     * CLI flag selecting developer mode: the instance root becomes the current
+     * working directory and no packaged {@code game.zip} is required. Used when
+     * running the engine from an IDE or Gradle with the core on the classpath
+     * rather than installed as a jar.
+     */
+    public static final String ARG_DEV = "--dev";
+
     /** Fixed name of the single game archive expected at the instance root. */
     public static final String GAME_ZIP_NAME = "game.zip";
 
     private static final String TEMP_DIR_NAME = ".temp";
 
     private final Path root;
+    private final boolean devMode;
 
     // ===============================================================
     // Factory
     // ===============================================================
 
     /**
-     * Resolves the instance root from the provided CLI args array.
+     * Resolves the instance root from the provided CLI args.
+     *
+     * <p>In normal operation the launcher supplies {@code --gameInstance <path>}
+     * pointing at the isolated instance root it created. In developer mode
+     * ({@code --dev}) the current working directory becomes the instance root, so
+     * the engine can be launched straight from an IDE or Gradle without the
+     * launcher provisioning an instance first.
      *
      * @param args the raw command-line arguments.
      * @return a fully initialised {@link InstanceDirectory}.
-     * @throws StrataBootException if {@code --gameInstance <path>} was not supplied.
+     * @throws StrataBootException if neither {@code --gameInstance <path>} nor
+     *                             {@code --dev} was supplied.
      */
     public static InstanceDirectory resolve(String[] args) {
+        boolean dev = false;
         Path root = null;
 
-        for (int i = 0; i < args.length - 1; i++) {
-            if (ARG_GAME_INSTANCE.equals(args[i])) {
+        for (int i = 0; i < args.length; i++) {
+            if (ARG_DEV.equals(args[i])) {
+                dev = true;
+            } else if (ARG_GAME_INSTANCE.equals(args[i]) && i + 1 < args.length) {
                 root = Paths.get(args[i + 1]);
-                LOG.info("[InstanceDirectory] - Resolved - Instance root: {}",
-                    root.toAbsolutePath());
-                break;
             }
+        }
+
+        if (root == null && dev) {
+            root = Paths.get("").toAbsolutePath();
+            LOG.info("[InstanceDirectory] - Dev - Developer mode; instance root is the "
+                    + "working directory: {}", root);
         }
 
         if (root == null) {
             throw new StrataBootException(
                 "[InstanceDirectory] - Fatal - Missing required '" + ARG_GAME_INSTANCE
-                + " <path>' argument. The loader must be launched by the StrataEngine "
-                + "launcher, which always supplies the isolated instance root.");
+                + " <path>' argument (or '" + ARG_DEV + "' for developer mode). The loader "
+                + "must be launched by the StrataEngine launcher, which supplies the isolated "
+                + "instance root.");
         }
 
-        return new InstanceDirectory(root);
+        LOG.info("[InstanceDirectory] - Resolved - Instance root: {}", root.toAbsolutePath());
+        return new InstanceDirectory(root, dev);
     }
 
-    private InstanceDirectory(Path root) {
+    private InstanceDirectory(Path root, boolean devMode) {
         this.root = root;
+        this.devMode = devMode;
         createDirectories();
+    }
+
+    /** @return {@code true} if the loader was started in developer mode. */
+    public boolean isDevMode() {
+        return devMode;
     }
 
     // ===============================================================

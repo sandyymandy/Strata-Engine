@@ -4,4 +4,5 @@
 /strata-loader/build/
 /doc/
 /logs/
-/strata-engine.zip
+/strata-api/build/
+/.strata-dev/

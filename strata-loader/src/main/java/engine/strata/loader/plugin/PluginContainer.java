@@ -10,8 +10,15 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * Combines a plugin's parsed {@link PluginMeta} with the on-disk {@link Path}
- * of its JAR, and provides a typed helper for invoking entrypoints reflectively.
+ * Combines a plugin's parsed {@link PluginMeta} with the source of its classes,
+ * and provides a typed helper for invoking entrypoints reflectively.
+ *
+ * <p>A plugin is either <b>jar-backed</b> (the normal case &mdash; a
+ * {@code .jar} in the instance {@code /plugins} directory) or <b>built-in</b>
+ * (loaded from the application classpath). The built-in path is how the base
+ * plugin ships: in production it is a jar placed next to the loader and added to
+ * the classpath, and in developer mode it is simply the {@code strata-core}
+ * classes already on the classpath. A built-in plugin has no {@link #jarPath()}.
  */
 public final class PluginContainer {
 
@@ -19,14 +26,34 @@ public final class PluginContainer {
 
     private final PluginMeta meta;
     private final Path       jarPath;
+    private final boolean    builtin;
 
     /**
+     * Creates a jar-backed plugin container.
+     *
      * @param meta    the parsed plugin descriptor.
      * @param jarPath the absolute path to the plugin's JAR file.
      */
     public PluginContainer(PluginMeta meta, Path jarPath) {
         this.meta    = meta;
         this.jarPath = jarPath;
+        this.builtin = false;
+    }
+
+    private PluginContainer(PluginMeta meta) {
+        this.meta    = meta;
+        this.jarPath = null;
+        this.builtin = true;
+    }
+
+    /**
+     * Creates a built-in, classpath-backed plugin container with no backing jar.
+     *
+     * @param meta the parsed plugin descriptor read from the classpath.
+     * @return a built-in plugin container.
+     */
+    public static PluginContainer builtin(PluginMeta meta) {
+        return new PluginContainer(meta);
     }
 
     // ===============================================================
@@ -36,8 +63,11 @@ public final class PluginContainer {
     /** @return the parsed {@link PluginMeta} for this plugin. */
     public PluginMeta meta() { return meta; }
 
-    /** @return the absolute {@link Path} to this plugin's JAR file. */
+    /** @return the absolute {@link Path} to this plugin's JAR, or {@code null} if built-in. */
     public Path jarPath()    { return jarPath; }
+
+    /** @return {@code true} if this plugin is loaded from the classpath rather than a jar. */
+    public boolean isBuiltin() { return builtin; }
 
     /**
      * Returns this plugin's {@link Identifier} directly from its meta.

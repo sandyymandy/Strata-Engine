@@ -38,7 +38,7 @@ import java.util.Map;
  *   "name":           "My Plugin",
  *   "version":        "1.0.0",
  *   "description":    "Does cool things.",
- *   "depends":        { "strata:base": ">=0.1.0" },
+ *   "depends":        { "strata:core": ">=0.1.0" },
  *   "mixins":         [ "my_plugin.mixins.json" ],
  *   "embedded_addon": "my_plugin:assets",
  *   "entrypoints": {

@@ -15,7 +15,7 @@ import engine.strata.loader.StrataBootException;
  *
  * <p>Example JSON this is parsed from:
  * <pre>{@code
- * "depends": { "strata:base": ">=0.1.0" }
+ * "depends": { "strata:core": ">=0.1.0" }
  * }</pre>
  *
  * @param id           the {@link Identifier} of the required plugin.

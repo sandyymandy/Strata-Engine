@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Developer-run Log4j2 configuration for strata-core's standalone DevLauncher.
+  Log4j2 configuration for strata-core when run as the built-in base plugin (loader --dev).
   In a full boot the Loader supplies logging configuration; this file only
   applies when running the engine directly. The engine's own log strings
   already follow the "[Component] - Status - message" convention, so the

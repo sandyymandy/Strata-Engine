@@ -1,0 +1,18 @@
+{
+  "id": "strata:core",
+  "name": "StrataEngine Core",
+  "version": "0.1.0",
+  "description": "The built-in core plugin: the StrataEngine rendering core, world, and client.",
+  "depends": {},
+  "entrypoints": {
+    "pre_launch": [
+      "engine.strata.core.bootstrap.CoreResourceEntrypoint"
+    ],
+    "initialization": [
+      "engine.strata.core.bootstrap.CoreBootstrapEntrypoint"
+    ],
+    "client": [
+      "engine.strata.core.bootstrap.CoreClientEntrypoint"
+    ]
+  }
+}

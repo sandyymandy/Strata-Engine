@@ -6,7 +6,6 @@
 // engine.helios package; nothing here leaks a Vk* or GLFW type to callers.
 plugins {
     id 'java-library'
-    id 'application'
 }
 
 // ===============================================================
@@ -73,61 +72,25 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
 }
 
+// ===============================================================
+// Base Plugin Packaging
+// ===============================================================
+/*
+ * Core is no longer a standalone application. It is the built-in base plugin:
+ * a library jar carrying its strata.plugin.json descriptor on the classpath,
+ * loaded and driven by the loader through entrypoints. Developer launches now
+ * go through ':strata-loader:runDev', which places this project on the loader's
+ * runtime classpath and starts it with '--dev' — there is no main class here.
+ *
+ * The strata.plugin.json in src/main/resources is emitted into the jar root by
+ * the standard resources processing, where the loader's classpath scan finds it.
+ */
 jar {
     manifest {
         attributes(
-            'Implementation-Title': 'StrataCore',
+            'Implementation-Title':   'StrataCore',
             'Implementation-Version': project.version,
-            'Enable-Native-Access': 'ALL-UNNAMED'
+            'Enable-Native-Access':   'ALL-UNNAMED'
         )
     }
-}
-
-// ===============================================================
-// Developer Run Configuration
-// ===============================================================
-/**
- * Direct developer launch of the engine from Gradle, bypassing the full Loader
- * boot. {@code ./gradlew :strata-core:runDev} stands up the window, deferred
- * Vulkan backend, and demo game via {@code DevLauncher}.
- *
- * <p>macOS requires GLFW to own the main thread, so {@code -XstartOnFirstThread}
- * is applied there; it is harmless to omit elsewhere. Additional program
- * arguments (e.g. {@code --addon <folder>}) can be passed with Gradle's
- * {@code --args} option.
- */
-application {
-    mainClass = 'engine.strata.core.dev.DevLauncher'
-}
-
-def isMacOs = System.getProperty('os.name').toLowerCase().contains('mac')
-
-/**
- * Applies the JVM flags every developer launch of the engine needs, to
- * <em>all</em> {@code JavaExec} tasks rather than only the {@code run} task.
- *
- * <p>LWJGL loads native libraries through restricted {@code java.lang.System}
- * methods; on JDK 24+ that triggers a runtime warning (and a hard failure in a
- * future release) unless native access is granted to the unnamed module. IDEs
- * such as IntelliJ execute a main class by generating their own synthetic
- * {@code JavaExec} task, which does not inherit the {@code run} task's
- * configuration &mdash; so the grant is applied across every {@code JavaExec}
- * task here to cover both {@code ./gradlew run} and "run main()" from the IDE.
- * On macOS GLFW additionally requires ownership of the first thread.
- */
-tasks.withType(JavaExec).configureEach {
-    jvmArgs += ['--enable-native-access=ALL-UNNAMED']
-    if (isMacOs) {
-        jvmArgs += ['-XstartOnFirstThread']
-    }
-}
-
-tasks.named('run') {
-    description = 'Runs the engine directly in developer mode via DevLauncher.'
-}
-
-tasks.register('runDev') {
-    group = 'application'
-    description = 'Alias for the developer engine launch (delegates to run).'
-    dependsOn tasks.named('run')
 }
