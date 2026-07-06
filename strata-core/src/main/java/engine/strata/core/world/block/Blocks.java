@@ -35,27 +35,33 @@ public final class Blocks {
     // Face Materials
     // ===============================================================
 
-    private static Identifier tex(String path) {
-        return Identifier.of(Identifier.ENGINE_NAMESPACE, path);
+    /**
+     * Builds a block-texture identifier under the {@code textures/blocks} asset
+     * path. An identifier {@code strata:textures/blocks/stone} resolves to
+     * {@code assets/strata/textures/blocks/stone.png} through the bindless
+     * texture table's {@code assets} root.
+     */
+    private static Identifier tex(String block) {
+        return Identifier.of(Identifier.ENGINE_NAMESPACE, "textures/blocks/" + block);
     }
 
-    private static final FaceMaterial STONE_MAT = new FaceMaterial.Builder(tex("block/stone"))
+    private static final FaceMaterial STONE_MAT = new FaceMaterial.Builder(tex("stone"))
             .roughness(FaceMaterial.Channel.constant(0.85f))
             .build();
 
-    private static final FaceMaterial DIRT_MAT = new FaceMaterial.Builder(tex("block/dirt"))
+    private static final FaceMaterial DIRT_MAT = new FaceMaterial.Builder(tex("dirt"))
             .roughness(FaceMaterial.Channel.constant(0.95f))
             .build();
 
-    private static final FaceMaterial GRASS_TOP_MAT = new FaceMaterial.Builder(tex("block/grass_top"))
+    private static final FaceMaterial GRASS_TOP_MAT = new FaceMaterial.Builder(tex("grass_top"))
             .roughness(FaceMaterial.Channel.constant(0.90f))
             .build();
 
-    private static final FaceMaterial GRASS_SIDE_MAT = new FaceMaterial.Builder(tex("block/grass_side"))
+    private static final FaceMaterial GRASS_SIDE_MAT = new FaceMaterial.Builder(tex("grass_side"))
             .roughness(FaceMaterial.Channel.constant(0.90f))
             .build();
 
-    private static final FaceMaterial STONE_BRICK_MAT = new FaceMaterial.Builder(tex("block/stone_brick"))
+    private static final FaceMaterial STONE_BRICK_MAT = new FaceMaterial.Builder(tex("stone_brick"))
             .roughness(FaceMaterial.Channel.constant(0.80f))
             .build();
 

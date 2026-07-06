@@ -50,8 +50,13 @@ final class BindlessTextureTable {
     /** Maximum number of bindless texture slots. */
     static final int MAX_TEXTURES = 4096;
 
-    /** The virtual filesystem root textures resolve under. */
-    private static final String TEXTURE_ROOT = "textures";
+    /**
+     * The virtual filesystem root assets resolve under. Texture identifiers carry
+     * their own {@code textures/blocks/...} path, so the base root is the common
+     * {@code assets} directory: an identifier {@code strata:textures/blocks/stone}
+     * resolves to {@code assets/strata/textures/blocks/stone.png}.
+     */
+    private static final String ASSET_ROOT = "assets";
 
     /** Slot reserved for the generated missing-texture fallback. */
     static final int MISSING_TEXTURE_SLOT = 0;
@@ -223,7 +228,7 @@ final class BindlessTextureTable {
     private byte[] loadPng(Identifier textureId) {
         Identifier withExtension = Identifier.of(textureId.getNamespace(),
                 textureId.getPath() + ".png");
-        String resourcePath = withExtension.getResourcePath(TEXTURE_ROOT);
+        String resourcePath = withExtension.getResourcePath(ASSET_ROOT);
 
         /*
          * Mounted addon packs win over built-ins, so a pack can override any
@@ -232,7 +237,7 @@ final class BindlessTextureTable {
          * strata-core classpath, mirroring how built-in shaders resolve.
          */
         try {
-            Optional<InputStream> stream = resources.getResource(TEXTURE_ROOT, withExtension);
+            Optional<InputStream> stream = resources.getResource(ASSET_ROOT, withExtension);
             if (stream.isPresent()) {
                 try (InputStream in = stream.get()) {
                     return in.readAllBytes();

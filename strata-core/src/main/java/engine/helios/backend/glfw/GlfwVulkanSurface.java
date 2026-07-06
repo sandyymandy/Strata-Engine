@@ -96,10 +96,68 @@ public final class GlfwVulkanSurface implements RenderSurface {
         });
 
         centerOnPrimaryMonitor(config);
+        applyWindowIcon();
         glfwShowWindow(window);
 
         LOG.status("Init", "Created GLFW Vulkan window {}x{} '{}'",
                 framebufferWidth, framebufferHeight, config.title());
+    }
+
+    // ===============================================================
+    // Window Icon
+    // ===============================================================
+
+    /**
+     * Loads and applies the window icon from the built-in engine assets.
+     *
+     * <p>The icon has identifier {@code strata:icon.png}, which resolves to
+     * {@code assets/strata/icon.png} on the core classpath. It is decoded to RGBA
+     * with STB and handed to GLFW. A missing or undecodable icon is non-fatal:
+     * the window simply keeps the platform default, since an icon is cosmetic and
+     * must never prevent the client from starting.
+     */
+    private void applyWindowIcon() {
+        String iconPath = "assets/strata/icon.png";
+        byte[] pngBytes;
+        try (java.io.InputStream in =
+                     getClass().getClassLoader().getResourceAsStream(iconPath)) {
+            if (in == null) {
+                LOG.status("Icon", "No window icon at '{}'; using platform default", iconPath);
+                return;
+            }
+            pngBytes = in.readAllBytes();
+        } catch (java.io.IOException e) {
+            LOG.status("Icon", "Failed reading window icon '{}': {}", iconPath, e.getMessage());
+            return;
+        }
+
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            java.nio.ByteBuffer encoded = org.lwjgl.system.MemoryUtil.memAlloc(pngBytes.length);
+            try {
+                encoded.put(pngBytes).flip();
+                IntBuffer w = stack.mallocInt(1);
+                IntBuffer h = stack.mallocInt(1);
+                IntBuffer channels = stack.mallocInt(1);
+                java.nio.ByteBuffer pixels =
+                        org.lwjgl.stb.STBImage.stbi_load_from_memory(encoded, w, h, channels, 4);
+                if (pixels == null) {
+                    LOG.status("Icon", "Failed decoding window icon: {}",
+                            org.lwjgl.stb.STBImage.stbi_failure_reason());
+                    return;
+                }
+                try {
+                    org.lwjgl.glfw.GLFWImage.Buffer icons =
+                            org.lwjgl.glfw.GLFWImage.malloc(1, stack);
+                    icons.position(0).width(w.get(0)).height(h.get(0)).pixels(pixels);
+                    glfwSetWindowIcon(window, icons);
+                    LOG.status("Icon", "Applied window icon ({}x{})", w.get(0), h.get(0));
+                } finally {
+                    org.lwjgl.stb.STBImage.stbi_image_free(pixels);
+                }
+            } finally {
+                org.lwjgl.system.MemoryUtil.memFree(encoded);
+            }
+        }
     }
 
     // ===============================================================
