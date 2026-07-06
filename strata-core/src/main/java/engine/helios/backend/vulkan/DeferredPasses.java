@@ -4,7 +4,6 @@ import engine.helios.rendering.camera.CameraView;
 import engine.helios.rendering.frame.DrawList;
 import engine.helios.rendering.light.SceneLighting;
 import engine.helios.rendering.mesh.GpuMesh;
-import engine.helios.rendering.pbr.PbrMaterial;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.lwjgl.system.MemoryStack;
@@ -67,14 +66,17 @@ final class DeferredPasses {
                        DeferredFrameResources resources,
                        DrawList drawList,
                        CameraView camera,
-                       SceneLighting lighting) {
+                       SceneLighting lighting,
+                       long bindlessSet,
+                       long materialSet) {
         int width = gBuffer.width();
         int height = gBuffer.height();
 
         writeCameraUniform(resources.cameraBuffer(frameIndex), camera);
         writeLightingUniform(resources.lightingBuffer(frameIndex), camera, lighting);
 
-        recordGeometry(cmd, gBuffer, width, height, frameIndex, pipelines, resources, drawList);
+        recordGeometry(cmd, gBuffer, width, height, frameIndex, pipelines, resources,
+                drawList, bindlessSet, materialSet);
         recordLighting(cmd, gBuffer, width, height, frameIndex, pipelines, resources);
         recordPresent(cmd, gBuffer, swapchain, imageIndex, width, height, pipelines, resources, lighting);
     }
@@ -85,13 +87,17 @@ final class DeferredPasses {
 
     /**
      * Transitions the G-buffer colour and depth targets to attachment layouts,
-     * renders the draw list into them, and leaves depth ready for later reads.
+     * binds the camera, bindless-texture, and material sets, and renders the draw
+     * list into the G-buffer. Each draw pushes only its model matrix; material
+     * data is looked up per vertex through the bound material storage buffer.
      */
     private static void recordGeometry(VkCommandBuffer cmd, GBuffer gBuffer,
                                        int width, int height, int frameIndex,
                                        DeferredPipelines pipelines,
                                        DeferredFrameResources resources,
-                                       DrawList drawList) {
+                                       DrawList drawList,
+                                       long bindlessSet,
+                                       long materialSet) {
         GBuffer.Attachment albedo = gBuffer.albedo();
         GBuffer.Attachment normal = gBuffer.normal();
         GBuffer.Attachment material = gBuffer.material();
@@ -124,14 +130,19 @@ final class DeferredPasses {
             setViewportScissor(cmd, stack, width, height);
 
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines.geometryPipeline());
+            /*
+             * Bind all three geometry sets at once: set 0 camera UBO (per frame),
+             * set 1 the bindless texture array, set 2 the material storage buffer.
+             * The latter two are global and identical every draw, so binding them
+             * here rather than per draw keeps the inner loop to a push + draw.
+             */
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                     pipelines.geometryPipelineLayout(), 0,
-                    stack.longs(resources.geometrySet(frameIndex)), null);
+                    stack.longs(resources.geometrySet(frameIndex), bindlessSet, materialSet), null);
 
             for (int i = 0; i < drawList.size(); i++) {
                 DrawList.DrawItem item = drawList.get(i);
-                pushGeometryConstants(cmd, stack, pipelines.geometryPipelineLayout(),
-                        item.transform(), item.material());
+                pushModelMatrix(cmd, stack, pipelines.geometryPipelineLayout(), item.transform());
                 drawMesh(cmd, stack, item.mesh());
             }
 
@@ -288,26 +299,15 @@ final class DeferredPasses {
     // ===============================================================
 
     /**
-     * Pushes the per-draw geometry constants: the model matrix (64 bytes)
-     * followed by the albedo factor and packed metallic/roughness (32 bytes).
+     * Pushes the per-draw model matrix (64 bytes) into the vertex stage. Material
+     * data is no longer pushed &mdash; it is indexed per vertex from the material
+     * storage buffer &mdash; so the model matrix is the entire push range.
      */
-    private static void pushGeometryConstants(VkCommandBuffer cmd, MemoryStack stack,
-                                              long layout, Matrix4f model, PbrMaterial mat) {
-        ByteBuffer data = stack.malloc(96);
+    private static void pushModelMatrix(VkCommandBuffer cmd, MemoryStack stack,
+                                        long layout, Matrix4f model) {
+        ByteBuffer data = stack.malloc(64);
         model.get(0, data);
-
-        int base = 64;
-        data.putFloat(base, mat.albedoFactor().x)
-                .putFloat(base + 4, mat.albedoFactor().y)
-                .putFloat(base + 8, mat.albedoFactor().z)
-                .putFloat(base + 12, mat.albedoFactor().w);
-        data.putFloat(base + 16, mat.metallicFactor())
-                .putFloat(base + 20, mat.roughnessFactor())
-                .putFloat(base + 24, 0.0f)
-                .putFloat(base + 28, 0.0f);
-
-        vkCmdPushConstants(cmd, layout,
-                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, data);
+        vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, data);
     }
 
     /**

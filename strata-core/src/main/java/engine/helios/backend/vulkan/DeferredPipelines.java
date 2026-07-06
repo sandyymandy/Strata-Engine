@@ -49,6 +49,15 @@ final class DeferredPipelines {
 
     private final VulkanDevice device;
 
+    /**
+     * Externally-owned descriptor set layouts the geometry pipeline also binds:
+     * the bindless texture array and the material storage buffer. Owned by
+     * {@link BindlessTextureTable} and {@link MaterialTable} respectively, so
+     * they are referenced here but not created or destroyed by this class.
+     */
+    private final long bindlessSetLayout;
+    private final long materialSetLayout;
+
     private long geometrySetLayout;
     private long lightingSetLayout;
     private long presentSetLayout;
@@ -66,8 +75,11 @@ final class DeferredPipelines {
     // ===============================================================
 
     DeferredPipelines(VulkanDevice device, VulkanShaderModules shaderModules,
-                      ShaderPack pack, int swapchainColorFormat) {
+                      ShaderPack pack, int swapchainColorFormat,
+                      long bindlessSetLayout, long materialSetLayout) {
         this.device = device;
+        this.bindlessSetLayout = bindlessSetLayout;
+        this.materialSetLayout = materialSetLayout;
         createDescriptorSetLayouts();
         createPipelineLayouts();
         createPipelines(shaderModules, pack, swapchainColorFormat);
@@ -139,30 +151,41 @@ final class DeferredPipelines {
      */
     private void createPipelineLayouts() {
         try (MemoryStack stack = stackPush()) {
+            /*
+             * Geometry binds three sets — set 0 camera UBO, set 1 the bindless
+             * texture array, set 2 the material storage buffer — and a single
+             * 64-byte push constant carrying the per-draw model matrix. Material
+             * data is now per-vertex-indexed through the SSBO rather than pushed,
+             * so the push range is the model matrix alone.
+             */
             VkPushConstantRange.Buffer geoPush = VkPushConstantRange.calloc(1, stack);
             geoPush.get(0)
-                    .stageFlags(VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT)
+                    .stageFlags(VK_SHADER_STAGE_VERTEX_BIT)
                     .offset(0)
-                    .size(96);
-            this.geometryPipelineLayout = createPipelineLayout(geometrySetLayout, geoPush, stack);
+                    .size(64);
+            this.geometryPipelineLayout = createPipelineLayout(
+                    stack.longs(geometrySetLayout, bindlessSetLayout, materialSetLayout),
+                    geoPush, stack);
 
-            this.lightingPipelineLayout = createPipelineLayout(lightingSetLayout, null, stack);
+            this.lightingPipelineLayout = createPipelineLayout(
+                    stack.longs(lightingSetLayout), null, stack);
 
             VkPushConstantRange.Buffer presentPush = VkPushConstantRange.calloc(1, stack);
             presentPush.get(0)
                     .stageFlags(VK_SHADER_STAGE_FRAGMENT_BIT)
                     .offset(0)
                     .size(4);
-            this.presentPipelineLayout = createPipelineLayout(presentSetLayout, presentPush, stack);
+            this.presentPipelineLayout = createPipelineLayout(
+                    stack.longs(presentSetLayout), presentPush, stack);
         }
     }
 
-    private long createPipelineLayout(long setLayout,
+    private long createPipelineLayout(LongBuffer setLayouts,
                                       VkPushConstantRange.Buffer pushConstants,
                                       MemoryStack stack) {
         VkPipelineLayoutCreateInfo info = VkPipelineLayoutCreateInfo.calloc(stack)
                 .sType(VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO)
-                .pSetLayouts(stack.longs(setLayout));
+                .pSetLayouts(setLayouts);
         if (pushConstants != null) {
             info.pPushConstantRanges(pushConstants);
         }

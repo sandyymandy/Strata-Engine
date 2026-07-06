@@ -72,6 +72,7 @@ void main() {
     vec4 material = texture(gMaterial, inUv);
     float metallic = material.r;
     float ao = material.g;
+    float emissive = material.b;
 
     vec3 worldPos = reconstructWorldPos(inUv, depth);
     vec3 v = normalize(u.cameraPos.xyz - worldPos);
@@ -97,5 +98,6 @@ void main() {
     }
 
     vec3 ambient = u.ambient.rgb * albedo * ao;
-    outColor = vec4(ambient + lo, 1.0);
+    vec3 emission = albedo * emissive;
+    outColor = vec4(ambient + lo + emission, 1.0);
 }

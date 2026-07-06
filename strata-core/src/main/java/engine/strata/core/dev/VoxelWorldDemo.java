@@ -2,11 +2,15 @@ package engine.strata.core.dev;
 
 import engine.strata.core.input.InputSystem;
 import engine.strata.core.input.Keybinds;
+import engine.strata.core.world.block.Block;
+import engine.strata.core.world.block.BlockMaterial;
+import engine.strata.core.world.block.Blocks;
 import engine.strata.core.world.chunk.ChunkGenerator;
 import engine.strata.core.world.chunk.ChunkManager;
 import engine.strata.core.world.chunk.ChunkPos;
 import engine.strata.core.world.mesh.ChunkMeshBuilder;
 import engine.strata.core.world.render.ChunkRenderer;
+import engine.strata.core.world.render.MaterialRegistry;
 import engine.strata.core.util.CoreLogger;
 import engine.helios.addon.ShaderPack;
 import engine.helios.rendering.HeliosRenderEngine;
@@ -46,6 +50,7 @@ public final class VoxelWorldDemo implements GameApplication {
     private final FlyCamera camera;
 
     private final ChunkManager chunkManager = new ChunkManager();
+    private final MaterialRegistry materials = new MaterialRegistry();
     private final ChunkGenerator generator;
     private final ChunkMeshBuilder meshBuilder;
     private ChunkRenderer chunkRenderer;
@@ -68,7 +73,26 @@ public final class VoxelWorldDemo implements GameApplication {
         this.input = input;
         this.camera = new FlyCamera(input);
         this.generator = new ChunkGenerator(chunkManager, seed);
-        this.meshBuilder = new ChunkMeshBuilder(chunkManager);
+        registerBlockMaterials();
+        this.meshBuilder = new ChunkMeshBuilder(chunkManager, materials);
+    }
+
+    /**
+     * Walks every registered block and registers each of its six face materials
+     * with the material registry, assigning the stable indices the mesher writes
+     * into vertices and the shader looks up. Registering before meshing starts
+     * guarantees every face resolves to a valid index.
+     */
+    private void registerBlockMaterials() {
+        for (Block block : Blocks.all()) {
+            BlockMaterial material = block.material();
+            if (material == null) {
+                continue;
+            }
+            for (int face = 0; face < BlockMaterial.FACE_COUNT; face++) {
+                materials.register(material.face(face));
+            }
+        }
     }
 
     // ===============================================================
@@ -80,8 +104,16 @@ public final class VoxelWorldDemo implements GameApplication {
         LOG.info("[VoxelDemo] - Start - Building world and starting worker threads");
         engine.useShaderPack(ShaderPack.DEFAULT);
 
-        chunkManager.setRenderDistance(12);
+        chunkManager.setRenderDistance(8);
         this.chunkRenderer = new ChunkRenderer(chunkManager, meshBuilder, engine);
+
+        /*
+         * Resolve every registered material's textures to bindless slots and
+         * upload the packed records. Done after the shader pack is active (so the
+         * backend and its bindless table exist) and before any chunk is meshed or
+         * drawn, so material indices in vertices are valid on the very first frame.
+         */
+        materials.bake(engine);
 
         lighting.setAmbient(0.14f, 0.15f, 0.18f);
         lighting.setSun(new SceneLighting.DirectionalLight(
@@ -115,12 +147,23 @@ public final class VoxelWorldDemo implements GameApplication {
     }
 
     @Override
+    public void onPreFrame(HeliosRenderEngine engine) {
+        /*
+         * All GPU resource mutation happens here, before the frame's command
+         * buffer is recorded and submitted: retire meshes whose in-flight window
+         * has passed, upload freshly-meshed chunks, and drop meshes for unloaded
+         * chunks. Doing this inside onFrame interleaved transfers with the frame
+         * submission and caused device loss.
+         */
+        chunkRenderer.beginFrame();
+        chunkRenderer.processUploads();
+        chunkRenderer.pruneOrphans();
+    }
+
+    @Override
     public void onFrame(FrameContext frame, DrawList draws) {
         input.update();
         camera.onFrame();
-
-        chunkRenderer.processUploads();
-        chunkRenderer.pruneOrphans();
         chunkRenderer.submit(draws);
     }
 

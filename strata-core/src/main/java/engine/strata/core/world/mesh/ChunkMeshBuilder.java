@@ -2,14 +2,15 @@ package engine.strata.core.world.mesh;
 
 import engine.strata.core.util.CoreLogger;
 import engine.strata.core.world.block.Block;
+import engine.strata.core.world.block.BlockMaterial;
 import engine.strata.core.world.block.Blocks;
 import engine.strata.core.world.chunk.Chunk;
 import engine.strata.core.world.chunk.ChunkManager;
 import engine.strata.core.world.chunk.ChunkPos;
 import engine.strata.core.world.chunk.SubChunk;
+import engine.strata.core.world.render.MaterialRegistry;
 import engine.helios.rendering.mesh.VertexLayout;
 import org.apache.logging.log4j.Logger;
-import org.joml.Vector3f;
 
 import java.util.Queue;
 import java.util.Set;
@@ -50,6 +51,7 @@ public final class ChunkMeshBuilder implements Runnable {
     private static final int MAX_PENDING_UPLOADS = 48;
 
     private final ChunkManager chunkManager;
+    private final MaterialRegistry materials;
 
     private final Set<ChunkPos> meshingQueue = ConcurrentHashMap.newKeySet();
     private final Queue<ChunkMeshData> uploadQueue = new ConcurrentLinkedQueue<>();
@@ -64,8 +66,9 @@ public final class ChunkMeshBuilder implements Runnable {
     // Construction & Lifecycle
     // ===============================================================
 
-    public ChunkMeshBuilder(ChunkManager chunkManager) {
+    public ChunkMeshBuilder(ChunkManager chunkManager, MaterialRegistry materials) {
         this.chunkManager = chunkManager;
+        this.materials = materials;
         LOG.info("[ChunkMesh] - Init - Chunk mesh builder ready");
     }
 
@@ -170,13 +173,16 @@ public final class ChunkMeshBuilder implements Runnable {
     /**
      * Emits the visible faces of a single full-cube block at chunk-local
      * {@code (x, y, z)}. Each of the six faces is tested against its neighbour;
-     * hidden faces are skipped.
+     * hidden faces are skipped. The face's material index (resolved from the
+     * block's per-face material assignment) is written into each vertex so the
+     * geometry shader can look up the bindless material.
      */
     private void emitBlock(Chunk chunk, int x, int y, int z, Block block) {
-        Vector3f c = block.albedo();
+        BlockMaterial blockMaterial = block.material();
         for (Face face : Face.VALUES) {
             if (isFaceVisible(chunk, x + face.nx, y + face.ny, z + face.nz)) {
-                emitFace(x, y, z, face, c);
+                int materialIndex = materials.indexOf(blockMaterial.face(face.ordinal()));
+                emitFace(x, y, z, face, materialIndex);
             }
         }
     }
@@ -228,15 +234,12 @@ public final class ChunkMeshBuilder implements Runnable {
 
     /**
      * Emits one unit-cube face as two triangles (four vertices, six indices) in
-     * chunk-local space with the face normal, a simple directional brightness
-     * baked into the vertex colour, and a flat UV.
+     * chunk-local space with the face normal, per-face UVs, and the material
+     * index carried in the vertex colour's x component. Directional shading is
+     * no longer baked in; the deferred lighting pass computes it from the normal.
      */
-    private void emitFace(int x, int y, int z, Face face, Vector3f color) {
+    private void emitFace(int x, int y, int z, Face face, int materialIndex) {
         int baseVertex = scratchVerts.size() / VertexLayout.FLOATS_PER_VERTEX;
-        float brightness = face.brightness;
-        float r = color.x * brightness;
-        float g = color.y * brightness;
-        float b = color.z * brightness;
 
         for (int i = 0; i < 4; i++) {
             float vx = x + face.corners[i * 3];
@@ -244,7 +247,7 @@ public final class ChunkMeshBuilder implements Runnable {
             float vz = z + face.corners[i * 3 + 2];
             float u = face.uvs[i * 2];
             float v = face.uvs[i * 2 + 1];
-            pushVertex(vx, vy, vz, face.nx, face.ny, face.nz, u, v, r, g, b);
+            pushVertex(vx, vy, vz, face.nx, face.ny, face.nz, u, v, materialIndex);
         }
 
         scratchIndices.add(baseVertex);
@@ -257,12 +260,14 @@ public final class ChunkMeshBuilder implements Runnable {
 
     /**
      * Pushes one interleaved vertex in {@link VertexLayout} order: position(3),
-     * normal(3), tangent(4), uv(2), colour(4).
+     * normal(3), tangent(4), uv(2), colour(4). The material index is encoded as a
+     * float in colour.x (recovered as an int in the vertex shader); the remaining
+     * colour components are unused and left at a neutral tint.
      */
     private void pushVertex(float x, float y, float z,
                             int nx, int ny, int nz,
                             float u, float v,
-                            float r, float g, float b) {
+                            int materialIndex) {
         scratchVerts.add(x);
         scratchVerts.add(y);
         scratchVerts.add(z);
@@ -270,16 +275,16 @@ public final class ChunkMeshBuilder implements Runnable {
         scratchVerts.add(ny);
         scratchVerts.add(nz);
         // Tangent: an arbitrary orthogonal direction plus handedness; adequate
-        // until normal-mapped textures need a precise basis.
+        // until normal-mapped textures need a precise per-face basis.
         scratchVerts.add(1.0f);
         scratchVerts.add(0.0f);
         scratchVerts.add(0.0f);
         scratchVerts.add(1.0f);
         scratchVerts.add(u);
         scratchVerts.add(v);
-        scratchVerts.add(r);
-        scratchVerts.add(g);
-        scratchVerts.add(b);
+        scratchVerts.add((float) materialIndex);
+        scratchVerts.add(0.0f);
+        scratchVerts.add(0.0f);
         scratchVerts.add(1.0f);
     }
 
@@ -334,22 +339,23 @@ public final class ChunkMeshBuilder implements Runnable {
 
     /**
      * The six cube faces, each carrying its neighbour offset (for culling), its
-     * outward normal, its four corner offsets wound counter-clockwise, flat UVs,
-     * and a directional brightness so top faces read brighter than sides and the
-     * underside reads darkest.
+     * outward normal, its four corner offsets wound counter-clockwise, and flat
+     * UVs. Face order (UP, DOWN, NORTH, SOUTH, WEST, EAST) matches the
+     * {@code BlockMaterial.FACE_*} indices so a face ordinal selects the right
+     * per-face material directly.
      */
     private enum Face {
-        UP(0, 1, 0, 1.00f,
+        UP(0, 1, 0,
                 new float[]{0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1}),
-        DOWN(0, -1, 0, 0.55f,
+        DOWN(0, -1, 0,
                 new float[]{0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1}),
-        NORTH(0, 0, -1, 0.75f,
+        NORTH(0, 0, -1,
                 new float[]{1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0}),
-        SOUTH(0, 0, 1, 0.75f,
+        SOUTH(0, 0, 1,
                 new float[]{0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1}),
-        WEST(-1, 0, 0, 0.65f,
+        WEST(-1, 0, 0,
                 new float[]{0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0}),
-        EAST(1, 0, 0, 0.85f,
+        EAST(1, 0, 0,
                 new float[]{1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 1});
 
         static final Face[] VALUES = values();
@@ -357,15 +363,13 @@ public final class ChunkMeshBuilder implements Runnable {
         final int nx;
         final int ny;
         final int nz;
-        final float brightness;
         final float[] corners;
         final float[] uvs = {0, 0, 1, 0, 1, 1, 0, 1};
 
-        Face(int nx, int ny, int nz, float brightness, float[] corners) {
+        Face(int nx, int ny, int nz, float[] corners) {
             this.nx = nx;
             this.ny = ny;
             this.nz = nz;
-            this.brightness = brightness;
             this.corners = corners;
         }
     }

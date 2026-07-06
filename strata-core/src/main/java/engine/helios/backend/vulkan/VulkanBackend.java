@@ -21,6 +21,7 @@ import engine.strata.api.resource.ResourceManager;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.*;
 
+import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.LongBuffer;
 import java.nio.file.Path;
@@ -95,6 +96,14 @@ public final class VulkanBackend implements RenderBackend {
     private DeferredPipelines pipelines;
     private DeferredFrameResources frameResources;
 
+    /**
+     * The bindless texture registry and material storage buffer. Created once at
+     * initialization (independent of the shader pack) and bound by the geometry
+     * pass so every draw indexes textures and material records by integer slot.
+     */
+    private BindlessTextureTable bindlessTextures;
+    private MaterialTable materialTable;
+
     private final ResourceManager resources;
     private final Path shaderCacheDirectory;
 
@@ -137,6 +146,14 @@ public final class VulkanBackend implements RenderBackend {
         this.shaderCompilerCache = new ShaderCompilerCache(shaderCacheDirectory);
         this.shaderModules = new VulkanShaderModules(device, shaderSources, shaderCompilerCache);
 
+        /*
+         * The bindless texture table and material storage buffer are independent
+         * of the shader pack, so they are created once here. The geometry pipeline
+         * (built later in useShaderPack) references their descriptor set layouts.
+         */
+        this.bindlessTextures = new BindlessTextureTable(device, resources);
+        this.materialTable = new MaterialTable(device);
+
         this.frames = new FrameSync[config.framesInFlight()];
         for (int i = 0; i < frames.length; i++) {
             frames[i] = new FrameSync(device);
@@ -163,6 +180,12 @@ public final class VulkanBackend implements RenderBackend {
             frame.destroy();
         }
         destroyRenderFinishedSemaphores();
+        if (materialTable != null) {
+            materialTable.destroy();
+        }
+        if (bindlessTextures != null) {
+            bindlessTextures.destroy();
+        }
         gBuffer.destroy();
         swapchain.destroy();
         device.destroy();
@@ -239,9 +262,37 @@ public final class VulkanBackend implements RenderBackend {
             pipelines.destroy();
             pipelines = null;
         }
-        this.pipelines = new DeferredPipelines(device, shaderModules, pack, swapchain.format());
+        this.pipelines = new DeferredPipelines(device, shaderModules, pack, swapchain.format(),
+                bindlessTextures.descriptorSetLayout(), materialTable.descriptorSetLayout());
         this.frameResources = new DeferredFrameResources(
                 device, pipelines, gBuffer, config.framesInFlight());
+    }
+
+    // ===============================================================
+    // Bindless Textures & Materials
+    // ===============================================================
+
+    /**
+     * Resolves a texture identifier to its bindless slot, loading the PNG from
+     * the addon virtual filesystem on first request and falling back to the
+     * missing-texture slot when it cannot be found or decoded.
+     *
+     * @param textureId the texture identifier (resolved under {@code textures/}).
+     * @return the bindless slot index to store in a material record.
+     */
+    public int resolveTexture(Identifier textureId) {
+        return bindlessTextures.resolve(textureId);
+    }
+
+    /**
+     * Uploads the baked material records into the global material storage buffer.
+     *
+     * @param packed a buffer of {@code count} records laid out to match the
+     *               shader's material struct (48 bytes each).
+     * @param count  the number of material records.
+     */
+    public void uploadMaterials(ByteBuffer packed, int count) {
+        materialTable.upload(packed, count);
     }
 
     private void validatePackAvailable(ShaderPack pack) {
@@ -364,7 +415,8 @@ public final class VulkanBackend implements RenderBackend {
             check(vkBeginCommandBuffer(cmd, begin), "Beginning the frame command buffer");
 
             DeferredPasses.record(cmd, gBuffer, swapchain, imageIndex, currentFrame,
-                    pipelines, frameResources, drawList, camera, lighting);
+                    pipelines, frameResources, drawList, camera, lighting,
+                    bindlessTextures.descriptorSet(), materialTable.descriptorSet());
 
             check(vkEndCommandBuffer(cmd), "Ending the frame command buffer");
         }

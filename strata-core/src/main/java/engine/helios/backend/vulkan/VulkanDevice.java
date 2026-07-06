@@ -15,6 +15,7 @@ import static org.lwjgl.system.MemoryStack.stackPush;
 import static org.lwjgl.vulkan.KHRSurface.*;
 import static org.lwjgl.vulkan.KHRSwapchain.VK_KHR_SWAPCHAIN_EXTENSION_NAME;
 import static org.lwjgl.vulkan.VK10.*;
+import static org.lwjgl.vulkan.VK12.VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
 import static org.lwjgl.vulkan.VK13.VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
 
 // ===============================================================
@@ -81,12 +82,31 @@ final class VulkanDevice {
                             .sType(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES)
                             .dynamicRendering(true);
 
+            /*
+             * Bindless textures require the descriptor-indexing features: a single
+             * large sampled-image array bound once, indexed per draw by a
+             * non-uniform material index in the shader, with partial binding
+             * (sparse slots), update-after-bind (stream textures in without
+             * rebuilding the set), and a runtime-sized array. Chained ahead of the
+             * 1.3 features so the whole feature chain reaches the driver.
+             */
+            VkPhysicalDeviceVulkan12Features vulkan12Features =
+                    VkPhysicalDeviceVulkan12Features.calloc(stack)
+                            .sType(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES)
+                            .descriptorIndexing(true)
+                            .runtimeDescriptorArray(true)
+                            .shaderSampledImageArrayNonUniformIndexing(true)
+                            .descriptorBindingSampledImageUpdateAfterBind(true)
+                            .descriptorBindingPartiallyBound(true)
+                            .descriptorBindingVariableDescriptorCount(true)
+                            .pNext(vulkan13Features.address());
+
             PointerBuffer deviceExtensions = stack.pointers(
                     stack.UTF8(VK_KHR_SWAPCHAIN_EXTENSION_NAME));
 
             VkDeviceCreateInfo deviceInfo = VkDeviceCreateInfo.calloc(stack)
                     .sType(VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO)
-                    .pNext(vulkan13Features)
+                    .pNext(vulkan12Features)
                     .pQueueCreateInfos(queueInfo)
                     .pEnabledFeatures(features)
                     .ppEnabledExtensionNames(deviceExtensions);

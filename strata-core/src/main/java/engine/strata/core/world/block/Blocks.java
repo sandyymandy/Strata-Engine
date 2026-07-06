@@ -1,7 +1,6 @@
 package engine.strata.core.world.block;
 
 import engine.strata.api.registry.Identifier;
-import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,16 +10,19 @@ import java.util.List;
 // ===============================================================
 
 /**
- * The central registry of built-in block types.
+ * The central registry of built-in block types and their materials.
  *
  * <p>Registration assigns each block a stable numeric id in declaration order,
  * starting at {@code 0} for {@link #AIR}. Chunk storage keys off these compact
- * ids rather than object references or identifiers, which is what allows a
- * uniform 32³ subchunk to collapse to a single {@code short}.
+ * ids, and lookup by id is an array index so the meshing thread pays no hashing
+ * cost on the hot path.
  *
- * <p>Lookup by numeric id is an array index, so the meshing thread &mdash; which
- * resolves an id to a block for every visible voxel &mdash; pays no hashing or
- * boxing cost on the hot path.
+ * <p>Each visible block carries a {@link BlockMaterial} assembling one or more
+ * shared {@link FaceMaterial} constants across its faces. Following the original
+ * engine's model, a face material's albedo is always a texture identifier while
+ * the PBR channels are each a texture or a constant. Textures resolve under the
+ * addon {@code textures/} root by identifier, falling back to the missing
+ * texture when absent.
  */
 public final class Blocks {
 
@@ -30,44 +32,60 @@ public final class Blocks {
     }
 
     // ===============================================================
+    // Face Materials
+    // ===============================================================
+
+    private static Identifier tex(String path) {
+        return Identifier.of(Identifier.ENGINE_NAMESPACE, path);
+    }
+
+    private static final FaceMaterial STONE_MAT = new FaceMaterial.Builder(tex("block/stone"))
+            .roughness(FaceMaterial.Channel.constant(0.85f))
+            .build();
+
+    private static final FaceMaterial DIRT_MAT = new FaceMaterial.Builder(tex("block/dirt"))
+            .roughness(FaceMaterial.Channel.constant(0.95f))
+            .build();
+
+    private static final FaceMaterial GRASS_TOP_MAT = new FaceMaterial.Builder(tex("block/grass_top"))
+            .roughness(FaceMaterial.Channel.constant(0.90f))
+            .build();
+
+    private static final FaceMaterial GRASS_SIDE_MAT = new FaceMaterial.Builder(tex("block/grass_side"))
+            .roughness(FaceMaterial.Channel.constant(0.90f))
+            .build();
+
+    private static final FaceMaterial STONE_BRICK_MAT = new FaceMaterial.Builder(tex("block/stone_brick"))
+            .roughness(FaceMaterial.Channel.constant(0.80f))
+            .build();
+
+    // ===============================================================
     // Built-in Blocks
     // ===============================================================
 
     /** Empty space. Numeric id {@code 0}; never meshed or collided. */
-    public static final Block AIR = register(
-            "air", new Vector3f(0.0f, 0.0f, 0.0f), false, false, 0.0f, 1.0f);
+    public static final Block AIR = register("air", null, false, false);
 
     public static final Block STONE = register(
-            "stone", new Vector3f(0.55f, 0.55f, 0.57f), true, true, 0.0f, 0.85f);
+            "stone", BlockMaterial.uniform(STONE_MAT), true, true);
 
     public static final Block DIRT = register(
-            "dirt", new Vector3f(0.42f, 0.30f, 0.18f), true, true, 0.0f, 0.95f);
+            "dirt", BlockMaterial.uniform(DIRT_MAT), true, true);
 
     public static final Block GRASS = register(
-            "grass", new Vector3f(0.35f, 0.60f, 0.25f), true, true, 0.0f, 0.90f);
+            "grass", BlockMaterial.topSideBottom(GRASS_TOP_MAT, GRASS_SIDE_MAT, DIRT_MAT), true, true);
 
     public static final Block STONE_BRICK = register(
-            "stone_brick", new Vector3f(0.48f, 0.48f, 0.50f), true, true, 0.0f, 0.80f);
+            "stone_brick", BlockMaterial.uniform(STONE_BRICK_MAT), true, true);
 
     // ===============================================================
     // Registration
     // ===============================================================
 
-    /**
-     * Registers a block, assigning it the next numeric id in declaration order.
-     *
-     * @param path       the block identifier path within the engine namespace.
-     * @param albedo     the flat albedo colour.
-     * @param fullBlock  whether the block occludes neighbour faces.
-     * @param collidable whether the block collides.
-     * @param metallic   the PBR metallic factor.
-     * @param roughness  the PBR roughness factor.
-     * @return the registered block.
-     */
-    private static Block register(String path, Vector3f albedo, boolean fullBlock,
-                                  boolean collidable, float metallic, float roughness) {
+    private static Block register(String path, BlockMaterial material,
+                                  boolean fullBlock, boolean collidable) {
         Block block = new Block(Identifier.of(Identifier.ENGINE_NAMESPACE, path),
-                albedo, fullBlock, collidable, metallic, roughness);
+                material, fullBlock, collidable);
         short id = (short) BY_NUMERIC_ID.size();
         block.assignNumericId(id);
         BY_NUMERIC_ID.add(block);
@@ -89,6 +107,11 @@ public final class Blocks {
             return AIR;
         }
         return BY_NUMERIC_ID.get(numericId);
+    }
+
+    /** @return all registered blocks, in numeric-id order. */
+    public static List<Block> all() {
+        return BY_NUMERIC_ID;
     }
 
     /** @return the number of registered blocks. */

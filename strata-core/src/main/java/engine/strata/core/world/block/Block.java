@@ -1,7 +1,6 @@
 package engine.strata.core.world.block;
 
 import engine.strata.api.registry.Identifier;
-import org.joml.Vector3f;
 
 // ===============================================================
 // Block
@@ -23,11 +22,9 @@ import org.joml.Vector3f;
 public final class Block {
 
     private final Identifier id;
-    private final Vector3f albedo;
+    private final BlockMaterial material;
     private final boolean fullBlock;
     private final boolean collidable;
-    private final float metallic;
-    private final float roughness;
 
     private short numericId = -1;
 
@@ -35,14 +32,11 @@ public final class Block {
     // Construction
     // ===============================================================
 
-    Block(Identifier id, Vector3f albedo, boolean fullBlock, boolean collidable,
-          float metallic, float roughness) {
+    Block(Identifier id, BlockMaterial material, boolean fullBlock, boolean collidable) {
         this.id = id;
-        this.albedo = new Vector3f(albedo);
+        this.material = material;
         this.fullBlock = fullBlock;
         this.collidable = collidable;
-        this.metallic = metallic;
-        this.roughness = roughness;
     }
 
     // ===============================================================
@@ -80,9 +74,12 @@ public final class Block {
     // Appearance & Behaviour
     // ===============================================================
 
-    /** @return the flat albedo colour used by the geometry pass. */
-    public Vector3f albedo() {
-        return albedo;
+    /**
+     * @return the per-face material assignment for this block, or {@code null}
+     *         for non-rendered blocks such as air.
+     */
+    public BlockMaterial material() {
+        return material;
     }
 
     /** @return {@code true} if this block occludes neighbour faces (culling). */
@@ -93,15 +90,5 @@ public final class Block {
     /** @return {@code true} if the block participates in collision. */
     public boolean isCollidable() {
         return collidable;
-    }
-
-    /** @return the PBR metallic factor for this block's surface. */
-    public float metallic() {
-        return metallic;
-    }
-
-    /** @return the PBR roughness factor for this block's surface. */
-    public float roughness() {
-        return roughness;
     }
 }

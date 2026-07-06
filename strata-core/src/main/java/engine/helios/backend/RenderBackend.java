@@ -7,6 +7,9 @@ import engine.helios.rendering.frame.GeometrySubmitter;
 import engine.helios.rendering.light.SceneLighting;
 import engine.helios.rendering.mesh.GpuMesh;
 import engine.helios.rendering.mesh.MeshData;
+import engine.strata.api.registry.Identifier;
+
+import java.nio.ByteBuffer;
 
 // ===============================================================
 // RenderBackend
@@ -75,6 +78,29 @@ public interface RenderBackend {
      * @throws engine.helios.util.RenderInitException if any stage fails to build.
      */
     void useShaderPack(ShaderPack pack);
+
+    // ===============================================================
+    // Bindless Textures & Materials
+    // ===============================================================
+
+    /**
+     * Resolves a texture identifier to its bindless slot, loading it from the
+     * addon virtual filesystem on first request. A missing or undecodable texture
+     * resolves to the shared missing-texture slot rather than failing.
+     *
+     * @param textureId the texture identifier, resolved under {@code textures/}.
+     * @return the bindless slot index to store in a material record.
+     */
+    int resolveTexture(Identifier textureId);
+
+    /**
+     * Uploads baked material records into the global material storage buffer the
+     * geometry pass indexes per vertex.
+     *
+     * @param packed the packed material records (matching the shader struct).
+     * @param count  the number of records.
+     */
+    void uploadMaterials(ByteBuffer packed, int count);
 
     // ===============================================================
     // Frame

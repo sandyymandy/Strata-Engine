@@ -79,6 +79,13 @@ public final class RenderLoop {
                     game.onTick(tickSeconds);
                 }
 
+                /*
+                 * Pre-frame GPU work (mesh upload, disposal) runs here, outside
+                 * the acquire/record/submit window renderFrame owns, so transfer
+                 * submissions never interleave with the frame's own submission.
+                 */
+                game.onPreFrame(engine);
+
                 engine.renderFrame(
                         game.camera(),
                         game.lighting(),

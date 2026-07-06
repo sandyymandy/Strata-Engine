@@ -150,13 +150,28 @@ final class VulkanMesh implements GpuMesh {
             vkCmdCopyBuffer(cmd, src, dst, region);
             vkEndCommandBuffer(cmd);
 
+            /*
+             * Wait on a dedicated transfer fence rather than vkQueueWaitIdle on
+             * the graphics queue. Waiting the whole queue idle would stall (and,
+             * if issued while a frame's commands are in flight, corrupt) every
+             * other submission on it; a per-transfer fence blocks only until this
+             * copy completes, which is the sole synchronization this upload needs.
+             */
+            VkFenceCreateInfo fenceInfo = VkFenceCreateInfo.calloc(stack)
+                    .sType(VK_STRUCTURE_TYPE_FENCE_CREATE_INFO);
+            LongBuffer pFence = stack.mallocLong(1);
+            check(vkCreateFence(device.logical(), fenceInfo, null, pFence),
+                    "Creating the mesh transfer fence");
+            long fence = pFence.get(0);
+
             VkSubmitInfo submit = VkSubmitInfo.calloc(stack)
                     .sType(VK_STRUCTURE_TYPE_SUBMIT_INFO)
                     .pCommandBuffers(stack.pointers(cmd));
-            check(vkQueueSubmit(device.graphicsQueue(), submit, VK_NULL_HANDLE),
+            check(vkQueueSubmit(device.graphicsQueue(), submit, fence),
                     "Submitting the mesh transfer");
-            vkQueueWaitIdle(device.graphicsQueue());
+            vkWaitForFences(device.logical(), pFence, true, Long.MAX_VALUE);
 
+            vkDestroyFence(device.logical(), fence, null);
             vkFreeCommandBuffers(device.logical(), device.commandPool(), cmd);
         }
     }

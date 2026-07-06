@@ -13,8 +13,10 @@ import engine.helios.rendering.mesh.GpuMesh;
 import engine.helios.rendering.mesh.MeshData;
 import engine.helios.util.HeliosLog;
 import engine.helios.util.RenderInitException;
+import engine.strata.api.registry.Identifier;
 import engine.strata.api.resource.ResourceManager;
 
+import java.nio.ByteBuffer;
 import java.nio.file.Path;
 
 // ===============================================================
@@ -236,6 +238,31 @@ public final class HeliosRenderEngine {
      */
     public long windowHandle() {
         return surface.nativeWindowHandle();
+    }
+
+    /**
+     * Resolves a texture identifier to its bindless slot, loading it from the
+     * addon virtual filesystem on first request. A missing or undecodable texture
+     * resolves to the shared missing-texture slot.
+     *
+     * @param textureId the texture identifier.
+     * @return the bindless slot to store in a material record.
+     */
+    public int resolveTexture(Identifier textureId) {
+        ensureLive();
+        return backend.resolveTexture(textureId);
+    }
+
+    /**
+     * Uploads baked material records into the global material storage buffer the
+     * geometry pass indexes per vertex.
+     *
+     * @param packed the packed material records (48 bytes each).
+     * @param count  the number of records.
+     */
+    public void uploadMaterials(ByteBuffer packed, int count) {
+        ensureLive();
+        backend.uploadMaterials(packed, count);
     }
 
     private void ensureLive() {

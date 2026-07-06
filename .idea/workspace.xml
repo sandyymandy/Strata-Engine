@@ -4,45 +4,38 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="Made triangle render.">
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/dev/FlyCamera.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/dev/VoxelWorldDemo.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/input/InputState.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/input/InputSystem.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/input/Keybind.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/input/Keybinds.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/Block.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/Blocks.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/chunk/Chunk.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/chunk/ChunkGenerator.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/chunk/ChunkManager.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/chunk/ChunkPos.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/chunk/SubChunk.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/mesh/ChunkMeshBuilder.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/mesh/ChunkMeshData.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/render/ChunkRenderer.java" afterDir="false" />
+    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="Made Tried adding chunks.">
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/BindlessTextureTable.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/MaterialTable.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/MissingTexture.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanTexture.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanTransientCommands.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/BlockMaterial.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/FaceMaterial.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/render/MaterialRegistry.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/textures/strata/block/dirt.png" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/textures/strata/block/grass_side.png" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/textures/strata/block/grass_top.png" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/textures/strata/block/stone.png" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/textures/strata/block/stone_brick.png" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/build/classes/java/main/engine/strata/api/entrypoint/InitializationEntrypoint.class" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/build/classes/java/main/engine/strata/api/entrypoint/PluginEntrypoint.class" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/build/classes/java/main/engine/strata/api/entrypoint/PreLaunchEntrypoint.class" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/build/classes/java/main/engine/strata/api/event/Event.class" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/build/classes/java/main/engine/strata/api/event/EventFactory$ArrayBackedEvent.class" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/build/classes/java/main/engine/strata/api/event/EventFactory.class" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/build/classes/java/main/engine/strata/api/registry/Identifier.class" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/build/classes/java/main/engine/strata/api/registry/InvalidIdentifierException.class" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/build/classes/java/main/engine/strata/api/registry/Registry.class" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/build/classes/java/main/engine/strata/api/resource/AddonPack.class" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/build/classes/java/main/engine/strata/api/resource/AddonPackFactory.class" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/build/classes/java/main/engine/strata/api/resource/ResourceManager.class" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/build/classes/java/main/engine/strata/api/resource/ResourceProvider.class" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/build/libs/strata-api.jar" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/build/resources/main/strata.plugin.json.template" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/build/tmp/compileJava/previous-compilation-data.bin" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-api/build/tmp/jar/MANIFEST.MF" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/build.gradle" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/build.gradle" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/RenderBackend.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/RenderBackend.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/DeferredPasses.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/DeferredPasses.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/DeferredPipelines.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/DeferredPipelines.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanBackend.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanBackend.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanDevice.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanDevice.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanMesh.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/VulkanMesh.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/HeliosRenderEngine.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/HeliosRenderEngine.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/dev/DevLauncher.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/dev/DevLauncher.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/loop/GameApplication.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/loop/GameApplication.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/loop/RenderLoop.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/rendering/loop/RenderLoop.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/dev/VoxelWorldDemo.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/dev/VoxelWorldDemo.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/Block.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/Block.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/Blocks.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/Blocks.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/mesh/ChunkMeshBuilder.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/mesh/ChunkMeshBuilder.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/render/ChunkRenderer.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/render/ChunkRenderer.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/shaders/strata/deferred/geometry.frag" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/shaders/strata/deferred/geometry.frag" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/shaders/strata/deferred/geometry.vert" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/shaders/strata/deferred/geometry.vert" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/shaders/strata/deferred/lighting.frag" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/shaders/strata/deferred/lighting.frag" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -239,7 +232,15 @@
       <option name="project" value="LOCAL" />
       <updated>1783185017416</updated>
     </task>
-    <option name="localTasksCounter" value="13" />
+    <task id="LOCAL-00013" summary="Made Tried adding chunks.">
+      <option name="closed" value="true" />
+      <created>1783226580595</created>
+      <option name="number" value="00013" />
+      <option name="presentableId" value="LOCAL-00013" />
+      <option name="project" value="LOCAL" />
+      <updated>1783226580595</updated>
+    </task>
+    <option name="localTasksCounter" value="14" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -266,6 +267,7 @@
     <MESSAGE value="Started implementing helios." />
     <MESSAGE value="Made it compile shaders at run time." />
     <MESSAGE value="Made triangle render." />
-    <option name="LAST_COMMIT_MESSAGE" value="Made triangle render." />
+    <MESSAGE value="Made Tried adding chunks." />
+    <option name="LAST_COMMIT_MESSAGE" value="Made Tried adding chunks." />
   </component>
 </project>

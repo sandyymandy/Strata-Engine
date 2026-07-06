@@ -44,13 +44,29 @@ public final class ChunkRenderer {
     private static final Logger LOG = CoreLogger.get(ChunkRenderer.class);
 
     /** Upper bound on mesh uploads processed per frame, to smooth frame time. */
-    private static final int MAX_UPLOADS_PER_FRAME = 8;
+    private static final int MAX_UPLOADS_PER_FRAME = 3;
 
     private final ChunkManager chunkManager;
     private final ChunkMeshBuilder meshBuilder;
     private final HeliosRenderEngine engine;
 
     private final Map<ChunkPos, GpuMesh> meshes = new HashMap<>();
+
+    /**
+     * Meshes awaiting disposal, each paired with the frame count at which it is
+     * safe to destroy. A mesh replaced or orphaned this frame may still be
+     * referenced by command buffers for frames already submitted, so its buffers
+     * are destroyed only after enough frames have elapsed for those to complete.
+     */
+    private final java.util.ArrayDeque<Retired> retired = new java.util.ArrayDeque<>();
+
+    /**
+     * Frames to wait before destroying a retired mesh. Must be at least the
+     * number of frames in flight; a small margin is used for safety.
+     */
+    private static final int RETIREMENT_DELAY_FRAMES = 4;
+
+    private long frameCounter = 0;
 
     /** Chunk terrain shares one non-metallic material; colour comes per-vertex. */
     private final PbrMaterial chunkMaterial = new PbrMaterial(
@@ -76,9 +92,22 @@ public final class ChunkRenderer {
     // ===============================================================
 
     /**
+     * Advances the frame counter and destroys any retired meshes whose in-flight
+     * window has passed. Call once per frame from the pre-frame phase, before new
+     * uploads. Runs on the render thread.
+     */
+    public void beginFrame() {
+        frameCounter++;
+        while (!retired.isEmpty() && retired.peekFirst().disposeAtFrame <= frameCounter) {
+            retired.pollFirst().mesh.dispose();
+        }
+    }
+
+    /**
      * Drains up to {@link #MAX_UPLOADS_PER_FRAME} finished CPU meshes from the
-     * builder and uploads them, replacing any previous mesh for the same chunk.
-     * Must run on the render thread.
+     * builder and uploads them, retiring any previous mesh for the same chunk for
+     * deferred disposal. Must run on the render thread, outside the frame's
+     * record/submit window.
      */
     public void processUploads() {
         for (int i = 0; i < MAX_UPLOADS_PER_FRAME; i++) {
@@ -89,7 +118,7 @@ public final class ChunkRenderer {
 
             GpuMesh previous = meshes.remove(data.pos());
             if (previous != null) {
-                previous.dispose();
+                retire(previous);
             }
             if (data.isEmpty()) {
                 continue;
@@ -99,8 +128,8 @@ public final class ChunkRenderer {
     }
 
     /**
-     * Disposes GPU meshes whose chunks are no longer loaded, keeping GPU memory
-     * aligned with the loaded set.
+     * Retires GPU meshes whose chunks are no longer loaded, deferring their
+     * disposal until in-flight frames that may reference them have completed.
      */
     public void pruneOrphans() {
         Iterator<Map.Entry<ChunkPos, GpuMesh>> it = meshes.entrySet().iterator();
@@ -108,10 +137,14 @@ public final class ChunkRenderer {
             Map.Entry<ChunkPos, GpuMesh> entry = it.next();
             ChunkPos pos = entry.getKey();
             if (chunkManager.getChunk(pos.x(), pos.z()) == null) {
-                entry.getValue().dispose();
+                retire(entry.getValue());
                 it.remove();
             }
         }
+    }
+
+    private void retire(GpuMesh mesh) {
+        retired.addLast(new Retired(mesh, frameCounter + RETIREMENT_DELAY_FRAMES));
     }
 
     // ===============================================================
@@ -151,12 +184,31 @@ public final class ChunkRenderer {
         return meshes.size();
     }
 
-    /** Disposes every uploaded chunk mesh. Call on shutdown, render thread only. */
+    /** Disposes every uploaded and retired chunk mesh. Call on shutdown, render thread only. */
     public void dispose() {
+        engine.waitIdle();
         for (GpuMesh mesh : meshes.values()) {
             mesh.dispose();
         }
         meshes.clear();
+        for (Retired r : retired) {
+            r.mesh.dispose();
+        }
+        retired.clear();
         LOG.info("[ChunkRender] - Shutdown - Released all chunk meshes");
+    }
+
+    // ===============================================================
+    // Inner Types
+    // ===============================================================
+
+    /**
+     * A mesh awaiting deferred disposal once every frame that could reference it
+     * has completed.
+     *
+     * @param mesh           the mesh to dispose.
+     * @param disposeAtFrame the frame counter value at which disposal is safe.
+     */
+    private record Retired(GpuMesh mesh, long disposeAtFrame) {
     }
 }

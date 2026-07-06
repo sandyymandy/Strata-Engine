@@ -51,6 +51,21 @@ public interface GameApplication {
     void onTick(float tickSeconds);
 
     /**
+     * Called once per render frame <em>before</em> the frame's command buffer is
+     * recorded and submitted, on the render thread.
+     *
+     * <p>This is the safe point for GPU resource mutation &mdash; uploading new
+     * meshes, disposing retired ones &mdash; because it runs outside the
+     * acquire/record/submit window. Doing such work inside {@link #onFrame} would
+     * interleave transfer submissions with the frame's own submission and can
+     * corrupt the queue timeline. The default is a no-op.
+     *
+     * @param engine the render engine, for uploads and disposals.
+     */
+    default void onPreFrame(HeliosRenderEngine engine) {
+    }
+
+    /**
      * Called once per frame inside the open geometry pass to submit visible
      * geometry into the draw list.
      *
