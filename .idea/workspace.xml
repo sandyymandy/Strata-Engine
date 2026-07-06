@@ -4,19 +4,7 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="Fixed the Mixin crashing.">
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/icon.png" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/glfw/GlfwVulkanSurface.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/glfw/GlfwVulkanSurface.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/BindlessTextureTable.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/backend/vulkan/BindlessTextureTable.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/Blocks.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/Blocks.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/textures/strata/block/dirt.png" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/textures/blocks/dirt.png" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/textures/strata/block/grass_side.png" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/textures/blocks/grass_side.png" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/textures/strata/block/grass_top.png" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/textures/blocks/grass_top.png" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/textures/strata/block/stone.png" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/textures/blocks/stone.png" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/textures/strata/block/stone_brick.png" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/textures/blocks/stone_brick.png" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/classloader/KnotClassLoader.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-loader/src/main/java/engine/strata/loader/classloader/KnotClassLoader.java" afterDir="false" />
-    </list>
+    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="Tried fixing Mixins." />
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -331,7 +319,23 @@
       <option name="project" value="LOCAL" />
       <updated>1783324410360</updated>
     </task>
-    <option name="localTasksCounter" value="17" />
+    <task id="LOCAL-00017" summary="Fixed the textures and added an icon to the program.">
+      <option name="closed" value="true" />
+      <created>1783343017537</created>
+      <option name="number" value="00017" />
+      <option name="presentableId" value="LOCAL-00017" />
+      <option name="project" value="LOCAL" />
+      <updated>1783343017537</updated>
+    </task>
+    <task id="LOCAL-00018" summary="Tried fixing Mixins.">
+      <option name="closed" value="true" />
+      <created>1783343083402</created>
+      <option name="number" value="00018" />
+      <option name="presentableId" value="LOCAL-00018" />
+      <option name="project" value="LOCAL" />
+      <updated>1783343083402</updated>
+    </task>
+    <option name="localTasksCounter" value="19" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -362,6 +366,8 @@
     <MESSAGE value="Added bindless textures." />
     <MESSAGE value="Changed the world system to match the original engine." />
     <MESSAGE value="Fixed the Mixin crashing." />
-    <option name="LAST_COMMIT_MESSAGE" value="Fixed the Mixin crashing." />
+    <MESSAGE value="Fixed the textures and added an icon to the program." />
+    <MESSAGE value="Tried fixing Mixins." />
+    <option name="LAST_COMMIT_MESSAGE" value="Tried fixing Mixins." />
   </component>
 </project>

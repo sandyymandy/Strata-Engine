@@ -84,10 +84,14 @@ public final class StrataMixinService extends MixinServiceAbstract
         return MixinEnvironment.Phase.DEFAULT;
     }
 
-    @Override
-    public MixinEnvironment.CompatibilityLevel getMaxCompatibilityLevel() {
-        return MixinEnvironment.CompatibilityLevel.JAVA_18;
-    }
+    /*
+     * Compatibility levels are intentionally not overridden. MixinServiceAbstract
+     * returns null for both the minimum and maximum, meaning the service imposes
+     * no ceiling and Mixin uses its own supported range. The CompatibilityLevel
+     * enum in Mixin 0.8.5 tops out well below the JDK this engine runs on, so
+     * naming a specific level here would either fail to compile or wrongly cap
+     * the level; leaving it to the base keeps the service version-proof.
+     */
 
     // ===============================================================
     // Transformer Wiring
