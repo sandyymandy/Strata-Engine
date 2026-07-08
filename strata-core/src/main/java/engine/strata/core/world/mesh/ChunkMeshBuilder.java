@@ -3,13 +3,13 @@ package engine.strata.core.world.mesh;
 import engine.strata.core.util.CoreLogger;
 import engine.strata.core.world.block.Block;
 import engine.strata.core.world.block.BlockMaterial;
-import engine.strata.core.world.block.Blocks;
+import engine.strata.core.registries.BlockRegistry;
 import engine.strata.core.world.chunk.Chunk;
 import engine.strata.core.world.chunk.ChunkManager;
 import engine.strata.core.world.chunk.ChunkPos;
 import engine.strata.core.world.chunk.SubChunk;
 import engine.strata.core.world.render.MaterialRegistry;
-import engine.helios.rendering.mesh.VertexLayout;
+import engine.helios.rendering.rendering.mesh.VertexLayout;
 import org.apache.logging.log4j.Logger;
 
 import java.util.Queue;
@@ -49,6 +49,22 @@ public final class ChunkMeshBuilder implements Runnable {
     private static final Logger LOG = CoreLogger.get(ChunkMeshBuilder.class);
 
     private static final int MAX_PENDING_UPLOADS = 48;
+
+    /**
+     * UVs for the four corners of a horizontal face, in the corner order used by
+     * {@code Face}: {@code (0,0) (1,0) (1,1) (0,1)}. Used by the top and bottom
+     * faces, whose textures are not vertically directional.
+     */
+    private static final float[] FACE_UVS = {0, 0, 1, 0, 1, 1, 0, 1};
+
+    /**
+     * UVs for the four corners of a vertical (side) face. The side faces order
+     * their corners bottom, bottom, top, top, so this maps the bottom corners to
+     * {@code V=1} and the top corners to {@code V=0}. Because textures load with
+     * {@code V=0} at the top of the image, this keeps the top of the texture at
+     * the top of the face instead of rendering it upside down.
+     */
+    private static final float[] SIDE_UVS = {0, 1, 1, 1, 1, 0, 0, 0};
 
     private final ChunkManager chunkManager;
     private final MaterialRegistry materials;
@@ -140,13 +156,13 @@ public final class ChunkMeshBuilder implements Runnable {
     }
 
     private void buildChunkMesh(Chunk chunk) {
-        short air = Blocks.AIR.numericId();
-        for (Integer subChunkY : chunk.subChunkLevels()) {
-            SubChunk subChunk = chunk.subChunk(subChunkY);
+        short air = BlockRegistry.AIR.getNumericId();
+        for (Integer subChunkY : chunk.getSubChunkLevels()) {
+            SubChunk subChunk = chunk.getSubChunk(subChunkY);
             if (subChunk == null || subChunk.isEmpty()) {
                 continue;
             }
-            if (subChunk.isUniform() && subChunk.uniformBlockId() == air) {
+            if (subChunk.isUniform() && subChunk.getUniformBlockId() == air) {
                 continue;
             }
 
@@ -159,7 +175,7 @@ public final class ChunkMeshBuilder implements Runnable {
                         if (blockId == air) {
                             continue;
                         }
-                        emitBlock(chunk, x, y, z, Blocks.byNumericId(blockId));
+                        emitBlock(chunk, x, y, z, BlockRegistry.getByNumericId(blockId));
                     }
                 }
             }
@@ -178,7 +194,7 @@ public final class ChunkMeshBuilder implements Runnable {
      * geometry shader can look up the bindless material.
      */
     private void emitBlock(Chunk chunk, int x, int y, int z, Block block) {
-        BlockMaterial blockMaterial = block.material();
+        BlockMaterial blockMaterial = block.getMaterial();
         for (Face face : Face.VALUES) {
             if (isFaceVisible(chunk, x + face.nx, y + face.ny, z + face.nz)) {
                 int materialIndex = materials.indexOf(blockMaterial.face(face.ordinal()));
@@ -202,16 +218,16 @@ public final class ChunkMeshBuilder implements Runnable {
         int lx = x;
         int lz = z;
         if (x < 0) {
-            neighbor = chunk.neighbor(Chunk.Direction.WEST);
+            neighbor = chunk.neighbor(Chunk.ChunkDirection.WEST);
             lx = SubChunk.SIZE - 1;
         } else if (x >= SubChunk.SIZE) {
-            neighbor = chunk.neighbor(Chunk.Direction.EAST);
+            neighbor = chunk.neighbor(Chunk.ChunkDirection.EAST);
             lx = 0;
         } else if (z < 0) {
-            neighbor = chunk.neighbor(Chunk.Direction.NORTH);
+            neighbor = chunk.neighbor(Chunk.ChunkDirection.NORTH);
             lz = SubChunk.SIZE - 1;
         } else {
-            neighbor = chunk.neighbor(Chunk.Direction.SOUTH);
+            neighbor = chunk.neighbor(Chunk.ChunkDirection.SOUTH);
             lz = 0;
         }
 
@@ -222,10 +238,10 @@ public final class ChunkMeshBuilder implements Runnable {
     }
 
     private boolean isTransparent(short blockId) {
-        if (blockId == Blocks.AIR.numericId()) {
+        if (blockId == BlockRegistry.AIR.getNumericId()) {
             return true;
         }
-        return !Blocks.byNumericId(blockId).isFullBlock();
+        return !BlockRegistry.getByNumericId(blockId).isFullBlock();
     }
 
     // ===============================================================
@@ -339,24 +355,32 @@ public final class ChunkMeshBuilder implements Runnable {
 
     /**
      * The six cube faces, each carrying its neighbour offset (for culling), its
-     * outward normal, its four corner offsets wound counter-clockwise, and flat
-     * UVs. Face order (UP, DOWN, NORTH, SOUTH, WEST, EAST) matches the
-     * {@code BlockMaterial.FACE_*} indices so a face ordinal selects the right
-     * per-face material directly.
+     * outward normal, its four corner offsets wound counter-clockwise, and the
+     * UVs for those corners. Face order (UP, DOWN, NORTH, SOUTH, WEST, EAST)
+     * matches the {@code BlockMaterial.FACE_*} indices so a face ordinal selects
+     * the right per-face material directly.
+     *
+     * <p>The four vertical faces order their corners bottom, bottom, top, top, so
+     * they use {@link #SIDE_UVS}, which maps the top corners to {@code V=0} and
+     * the bottom corners to {@code V=1}. Textures are loaded with {@code V=0} at
+     * the top of the image, so this puts the top of the texture (for example the
+     * grass band of a grass side texture) at the top of the face rather than
+     * upside down. The horizontal top and bottom faces use {@link #FACE_UVS}
+     * unchanged.
      */
     private enum Face {
         UP(0, 1, 0,
-                new float[]{0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1}),
+                new float[]{0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1}, FACE_UVS),
         DOWN(0, -1, 0,
-                new float[]{0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1}),
+                new float[]{0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1}, FACE_UVS),
         NORTH(0, 0, -1,
-                new float[]{1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0}),
+                new float[]{1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0}, SIDE_UVS),
         SOUTH(0, 0, 1,
-                new float[]{0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1}),
+                new float[]{0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1}, SIDE_UVS),
         WEST(-1, 0, 0,
-                new float[]{0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0}),
+                new float[]{0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0}, SIDE_UVS),
         EAST(1, 0, 0,
-                new float[]{1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 1});
+                new float[]{1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 1}, SIDE_UVS);
 
         static final Face[] VALUES = values();
 
@@ -364,13 +388,14 @@ public final class ChunkMeshBuilder implements Runnable {
         final int ny;
         final int nz;
         final float[] corners;
-        final float[] uvs = {0, 0, 1, 0, 1, 1, 0, 1};
+        final float[] uvs;
 
-        Face(int nx, int ny, int nz, float[] corners) {
+        Face(int nx, int ny, int nz, float[] corners, float[] uvs) {
             this.nx = nx;
             this.ny = ny;
             this.nz = nz;
             this.corners = corners;
+            this.uvs = uvs;
         }
     }
 

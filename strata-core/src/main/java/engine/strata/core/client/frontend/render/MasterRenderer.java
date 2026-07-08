@@ -1,7 +1,7 @@
 package engine.strata.core.client.frontend.render;
 
-import engine.helios.rendering.HeliosRenderEngine;
-import engine.helios.rendering.light.SceneLighting;
+import engine.helios.rendering.rendering.HeliosRenderEngine;
+import engine.helios.rendering.rendering.light.SceneLighting;
 import engine.strata.core.util.CoreLogger;
 import engine.strata.core.world.World;
 import engine.strata.core.world.render.ChunkRenderer;
@@ -100,7 +100,7 @@ public final class MasterRenderer {
      */
     public void render(float partialTicks, float deltaSeconds) {
         engine.renderFrame(
-                camera.toView(partialTicks),
+                camera,
                 lighting,
                 deltaSeconds,
                 partialTicks,

@@ -1,6 +1,6 @@
 package engine.strata.core.world.chunk;
 
-import engine.strata.core.world.block.Blocks;
+import engine.strata.core.registries.BlockRegistry;
 
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -77,12 +77,12 @@ public final class Chunk {
      */
     public short getBlock(int x, int y, int z) {
         if (x < 0 || x >= SubChunk.SIZE || z < 0 || z >= SubChunk.SIZE) {
-            return Blocks.AIR.numericId();
+            return BlockRegistry.AIR.getNumericId();
         }
         int subChunkY = Math.floorDiv(y, SubChunk.SIZE);
         SubChunk subChunk = subChunks.get(subChunkY);
         if (subChunk == null) {
-            return Blocks.AIR.numericId();
+            return BlockRegistry.AIR.getNumericId();
         }
         return subChunk.getBlock(x, Math.floorMod(y, SubChunk.SIZE), z);
     }
@@ -103,7 +103,7 @@ public final class Chunk {
         int subChunkY = Math.floorDiv(y, SubChunk.SIZE);
         int localY = Math.floorMod(y, SubChunk.SIZE);
 
-        if (blockId == Blocks.AIR.numericId() && !subChunks.containsKey(subChunkY)) {
+        if (blockId == BlockRegistry.AIR.getNumericId() && !subChunks.containsKey(subChunkY)) {
             return;
         }
 
@@ -115,7 +115,7 @@ public final class Chunk {
             subChunks.remove(subChunkY);
         }
 
-        needsRemesh = true;
+        setNeedsRemesh(true);
 
         if (x == 0 && westNeighbor != null) westNeighbor.needsRemesh = true;
         if (x == SubChunk.SIZE - 1 && eastNeighbor != null) eastNeighbor.needsRemesh = true;
@@ -137,6 +137,49 @@ public final class Chunk {
         setBlock(localX, worldY, localZ, blockId);
     }
 
+    /**
+     * Gets block state at local coordinates.
+     */
+    public int getBlockState(int x, int y, int z) {
+        int subChunkY = Math.floorDiv(y, SubChunk.SIZE);
+        SubChunk subChunk = subChunks.get(subChunkY);
+
+        if (subChunk == null) {
+            return 0;
+        }
+
+        int localY = Math.floorMod(y, SubChunk.SIZE);
+        return subChunk.getBlockState(x, localY, z);
+    }
+
+    /**
+     * Sets block state at local coordinates.
+     */
+    public void setBlockState(int x, int y, int z, int state) {
+        int subChunkY = Math.floorDiv(y, SubChunk.SIZE);
+
+        // Get or create subchunk (states require a subchunk to exist)
+        SubChunk subChunk = subChunks.computeIfAbsent(subChunkY,
+                key -> new SubChunk(chunkX, key, chunkZ));
+
+        int localY = Math.floorMod(y, SubChunk.SIZE);
+        subChunk.setBlockState(x, localY, z, state);
+    }
+
+    /**
+     * Fills a region with a specific block.
+     */
+    public void fill(int startX, int startY, int startZ,
+                     int endX, int endY, int endZ, short blockId) {
+        for (int y = startY; y <= endY; y++) {
+            for (int z = startZ; z <= endZ && z < SubChunk.SIZE; z++) {
+                for (int x = startX; x <= endX && x < SubChunk.SIZE; x++) {
+                    setBlock(x, y, z, blockId);
+                }
+            }
+        }
+    }
+
     // ===============================================================
     // Query
     // ===============================================================
@@ -145,7 +188,7 @@ public final class Chunk {
      * @return the {@code [minY, maxY]} block range spanned by allocated
      *         subchunks, or {@code null} if the chunk is empty.
      */
-    public int[] yRange() {
+    public int[] getYRange() {
         if (subChunks.isEmpty()) {
             return null;
         }
@@ -163,23 +206,23 @@ public final class Chunk {
         return subChunks.isEmpty();
     }
 
-    public int subChunkCount() {
+    public int getSubChunkCount() {
         return subChunks.size();
     }
 
-    public SubChunk subChunk(int subChunkY) {
+    public SubChunk getSubChunk(int subChunkY) {
         return subChunks.get(subChunkY);
     }
 
-    public Iterable<Integer> subChunkLevels() {
+    public Iterable<Integer> getSubChunkLevels() {
         return subChunks.keySet();
     }
 
     /** @return an approximate heap footprint across all allocated subchunks. */
-    public int memoryUsage() {
+    public int getMemoryUsage() {
         int usage = 0;
         for (SubChunk subChunk : subChunks.values()) {
-            usage += subChunk.memoryUsage();
+            usage += subChunk.getMemoryUsage();
         }
         return usage;
     }
@@ -188,11 +231,11 @@ public final class Chunk {
     // Identity & Mesh State
     // ===============================================================
 
-    public int chunkX() {
+    public int getChunkX() {
         return chunkX;
     }
 
-    public int chunkZ() {
+    public int getChunkZ() {
         return chunkZ;
     }
 
@@ -216,8 +259,8 @@ public final class Chunk {
     // Neighbours
     // ===============================================================
 
-    public void setNeighbor(Direction direction, Chunk neighbor) {
-        switch (direction) {
+    public void setNeighbor(ChunkDirection chunkDirection, Chunk neighbor) {
+        switch (chunkDirection) {
             case NORTH -> northNeighbor = neighbor;
             case SOUTH -> southNeighbor = neighbor;
             case EAST -> eastNeighbor = neighbor;
@@ -225,13 +268,18 @@ public final class Chunk {
         }
     }
 
-    public Chunk neighbor(Direction direction) {
-        return switch (direction) {
+    public Chunk neighbor(ChunkDirection chunkDirection) {
+        return switch (chunkDirection) {
             case NORTH -> northNeighbor;
             case SOUTH -> southNeighbor;
             case EAST -> eastNeighbor;
             case WEST -> westNeighbor;
         };
+    }
+
+    public boolean hasAllNeighbors() {
+        return northNeighbor != null && southNeighbor != null &&
+                eastNeighbor != null && westNeighbor != null;
     }
 
     /**
@@ -246,11 +294,17 @@ public final class Chunk {
         westNeighbor = null;
     }
 
+    @Override
+    public String toString() {
+        return String.format("Chunk[%d, %d] (subchunks: %d, memory: %d KB)",
+                chunkX, chunkZ, subChunks.size(), getMemoryUsage() / 1024);
+    }
+
     /**
      * Horizontal neighbour directions. Vertical adjacency is intra-chunk and so
      * is not a neighbour relationship.
      */
-    public enum Direction {
+    public enum ChunkDirection {
         NORTH, SOUTH, EAST, WEST
     }
 }

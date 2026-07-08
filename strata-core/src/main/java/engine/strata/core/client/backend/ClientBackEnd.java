@@ -1,10 +1,11 @@
 package engine.strata.core.client.backend;
 
-import engine.strata.core.entity.Entities;
 import engine.strata.core.entity.entities.PlayerEntity;
 import engine.strata.core.input.InputSystem;
 import engine.strata.core.input.Keybinds;
+import engine.strata.core.registries.EntityRegistry;
 import engine.strata.core.util.CoreLogger;
+import engine.strata.core.util.Vec3d;
 import engine.strata.core.world.World;
 import engine.strata.core.world.render.MaterialRegistry;
 import org.apache.logging.log4j.Logger;
@@ -47,7 +48,7 @@ public final class ClientBackEnd {
     public ClientBackEnd(InputSystem input, MaterialRegistry materials, long seed) {
         this.input = input;
         this.world = new World("World", seed, materials);
-        this.player = world.spawnEntity(Entities.PLAYER, 0.0, SPAWN_HEIGHT, 0.0);
+        this.player = (PlayerEntity) world.spawnEntity(EntityRegistry.PLAYER, new Vec3d(0, 200, 0));
         LOG.info("[ClientBackEnd] - Init - World and player created");
     }
 
@@ -60,7 +61,7 @@ public final class ClientBackEnd {
      */
     public void start() {
         world.start(RENDER_DISTANCE);
-        world.preloadChunks(player.position().x, player.position().z);
+        world.preloadChunks(player.getPosition().getX(), player.getPosition().getZ());
         input.setCursorCaptured(true);
     }
 
@@ -70,7 +71,7 @@ public final class ClientBackEnd {
     public void tick() {
         input.tick();
 
-        if (Keybinds.RELEASE_CURSOR.isJustPressedTick()) {
+        if (Keybinds.HIDE_CURSOR.isJustPressedTick()) {
             input.setCursorCaptured(!input.isCursorCaptured());
         }
 

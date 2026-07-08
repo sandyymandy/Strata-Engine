@@ -1,7 +1,7 @@
 package engine.strata.core.world.chunk;
 
 import engine.strata.core.util.CoreLogger;
-import engine.strata.core.world.block.Blocks;
+import engine.strata.core.registries.BlockRegistry;
 import org.apache.logging.log4j.Logger;
 
 import java.util.Queue;
@@ -107,12 +107,12 @@ public final class ChunkGenerator implements Runnable {
     }
 
     private void generateTerrain(Chunk chunk) {
-        int originX = chunk.chunkX() * SubChunk.SIZE;
-        int originZ = chunk.chunkZ() * SubChunk.SIZE;
+        int originX = chunk.getChunkX() * SubChunk.SIZE;
+        int originZ = chunk.getChunkZ() * SubChunk.SIZE;
 
-        short grass = Blocks.GRASS.numericId();
-        short dirt = Blocks.DIRT.numericId();
-        short stone = Blocks.STONE.numericId();
+        short grass = BlockRegistry.GRASS.getNumericId();
+        short dirt = BlockRegistry.DIRT.getNumericId();
+        short stone = BlockRegistry.STONE.getNumericId();
 
         for (int x = 0; x < SubChunk.SIZE; x++) {
             for (int z = 0; z < SubChunk.SIZE; z++) {

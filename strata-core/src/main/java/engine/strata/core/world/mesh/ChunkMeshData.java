@@ -5,8 +5,8 @@ import engine.strata.core.world.chunk.ChunkPos;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-import engine.helios.rendering.mesh.MeshData;
-import engine.helios.rendering.mesh.VertexLayout;
+import engine.helios.rendering.rendering.mesh.MeshData;
+import engine.helios.rendering.rendering.mesh.VertexLayout;
 
 // ===============================================================
 // ChunkMeshData

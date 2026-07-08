@@ -1,9 +1,9 @@
 package engine.strata.core.bootstrap;
 
 import engine.strata.api.entrypoint.InitializationEntrypoint;
-import engine.strata.core.entity.Entities;
+import engine.strata.core.registries.EntityRegistry;
 import engine.strata.core.util.CoreLogger;
-import engine.strata.core.world.block.Blocks;
+import engine.strata.core.registries.BlockRegistry;
 import org.apache.logging.log4j.Logger;
 
 // ===============================================================
@@ -26,9 +26,8 @@ public final class CoreBootstrapEntrypoint implements InitializationEntrypoint {
 
     @Override
     public void onInitialize() {
-        int blockCount = Blocks.count();
-        // Touch the entity registry so its keys initialize during this stage.
-        Entities.PLAYER.entityId();
+        int blockCount = BlockRegistry.getCount();
+        EntityRegistry.registerEntities();
         LOG.info("[CoreBootstrap] - Init - Registered {} built-in blocks and entity types",
                 blockCount);
     }

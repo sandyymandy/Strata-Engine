@@ -1,6 +1,7 @@
 package engine.strata.core.world.block;
 
 import engine.strata.api.registry.Identifier;
+import engine.strata.core.registries.BlockRegistry;
 
 // ===============================================================
 // Block
@@ -10,7 +11,7 @@ import engine.strata.api.registry.Identifier;
  * An immutable block type definition.
  *
  * <p>Blocks are lightweight, shared, immutable descriptors registered once in
- * {@link Blocks}. The world stores only a compact numeric id per voxel (assigned
+ * {@link BlockRegistry}. The world stores only a compact numeric id per voxel (assigned
  * by the registry), never a reference to this object, which is what keeps the
  * chunk storage footprint small.
  *
@@ -32,7 +33,7 @@ public final class Block {
     // Construction
     // ===============================================================
 
-    Block(Identifier id, BlockMaterial material, boolean fullBlock, boolean collidable) {
+    public Block(Identifier id, BlockMaterial material, boolean fullBlock, boolean collidable) {
         this.id = id;
         this.material = material;
         this.fullBlock = fullBlock;
@@ -44,7 +45,7 @@ public final class Block {
     // ===============================================================
 
     /** @return the namespaced identifier of this block. */
-    public Identifier id() {
+    public Identifier getId() {
         return id;
     }
 
@@ -52,17 +53,17 @@ public final class Block {
      * @return the compact numeric id used by chunk storage, assigned by the
      *         registry; {@code -1} until registered.
      */
-    public short numericId() {
+    public short getNumericId() {
         return numericId;
     }
 
     /**
-     * Assigns the numeric id. Called only by {@link Blocks} during registration.
+     * Assigns the numeric id. Called only by {@link BlockRegistry} during registration.
      *
      * @param numericId the id to assign.
      * @throws IllegalStateException if already assigned.
      */
-    void assignNumericId(short numericId) {
+    public void assignNumericId(short numericId) {
         if (this.numericId != -1) {
             throw new IllegalStateException(
                     "[Block] - Error - Numeric id already assigned for " + id);
@@ -78,7 +79,7 @@ public final class Block {
      * @return the per-face material assignment for this block, or {@code null}
      *         for non-rendered blocks such as air.
      */
-    public BlockMaterial material() {
+    public BlockMaterial getMaterial() {
         return material;
     }
 

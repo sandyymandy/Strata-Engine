@@ -15,4 +15,17 @@ package engine.strata.core.world.chunk;
  * @param z the chunk Z coordinate.
  */
 public record ChunkPos(int x, int z) {
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof ChunkPos)) return false;
+        ChunkPos c = (ChunkPos) o;
+        return x == c.x && z == c.z;
+    }
+
+    @Override
+    public String toString() {
+        return String.format("ChunkPos[%d, %d]", x, z);
+    }
 }

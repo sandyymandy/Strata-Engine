@@ -1,16 +1,21 @@
 package engine.strata.core.client.frontend.render;
 
-import engine.helios.rendering.camera.CameraView;
+import engine.helios.physics.AABB;
+import engine.helios.rendering.backend.RenderSurface;
+import engine.helios.rendering.window.Window;
+import engine.strata.core.client.StrataClient;
 import engine.strata.core.entity.Entity;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
+import engine.strata.core.util.Vec3d;
+import org.joml.*;
+
+import java.lang.Math;
 
 // ===============================================================
 // Camera
 // ===============================================================
 
 /**
- * The client camera. Produces the per-frame {@link CameraView} the deferred
+ * The client camera. Produces the per-frame {@link Camera} the deferred
  * renderer consumes, derived from a focused {@link Entity}'s interpolated
  * position and look angles.
  *
@@ -23,104 +28,251 @@ import org.joml.Vector3f;
  * <p>The projection is built Vulkan-correct: a flipped Y and a {@code [0,1]}
  * depth range, so world geometry is not rendered upside down.
  */
-public final class Camera {
+public class Camera {
+    private final Vec3d pos = new Vec3d();
+    private final Quaternionf rotation = new Quaternionf();
+    private float fov;
+    private float Z_NEAR;
+    private float Z_FAR;
+    private float pitch;
+    private float yaw;
+    private final Vec3d prevPos = new Vec3d();
+    private float prevPitch;
+    private float prevYaw;
+    private Entity focusedEntity;
+    private float cameraY;
+    private float lastCameraY;
+    private boolean firstMouse = true;
+    private double lastMouseX, lastMouseY;
+    private float sensitivity = 0.15f;
+    //Planes for ClipSpace
+    private final Vector3f horizontalPlane = new Vector3f(0, 0, -1);
+    private final Vector3f verticalPlane = new Vector3f(0, 1, 0);
 
-    private Entity focus;
+    private final Matrix4f viewMatrix = new Matrix4f();
+    private final Matrix4f projectionMatrix = new Matrix4f();
 
-    private float fovDegrees = 70.0f;
-    private float nearPlane = 0.1f;
-    private float farPlane = 1000.0f;
-    private float aspectRatio = 16.0f / 9.0f;
+    private final Frustum frustum;
 
-    private final Vector3f eye = new Vector3f();
-
-    // ===============================================================
-    // Focus
-    // ===============================================================
-
-    /**
-     * Sets the entity this camera tracks.
-     *
-     * @param focus the focused entity (typically the player).
-     */
-    public void setFocus(Entity focus) {
-        this.focus = focus;
+    public Camera(){
+        this.fov = 90;
+        this.Z_NEAR = 0.01f;
+        this.Z_FAR = 10000.0f;
+        this.frustum = new Frustum();
     }
 
-    /** @return the entity this camera is tracking, or {@code null}. */
-    public Entity getFocusedEntity() {
-        return focus;
-    }
-
-    // ===============================================================
-    // View Production
-    // ===============================================================
-
     /**
-     * Builds the immutable camera view for the current frame from the focused
-     * entity's interpolated eye position and look angles.
-     *
-     * @param partialTicks the fixed-tick interpolation factor in {@code [0,1]}.
-     * @return the camera view, or a default overhead view if nothing is focused.
+     * Updates the camera based on an entity (the Player).
+     * @param partialTick The progress between game ticks (0.0 to 1.0)
      */
-    public CameraView toView(float partialTicks) {
-        if (focus == null) {
-            return overhead();
+    public void update(Entity focusedEntity, Window window, float partialTick, boolean thirdPerson) {
+        this.focusedEntity = focusedEntity;
+
+        double x = lerp(partialTick, focusedEntity.prevX, focusedEntity.getPosition().getX());
+        double y = lerp(partialTick, focusedEntity.prevY, focusedEntity.getPosition().getY()) + focusedEntity.getEyeHeight();
+        double z = lerp(partialTick, focusedEntity.prevZ, focusedEntity.getPosition().getZ());
+
+        this.setRotation(focusedEntity.getHeadYaw(), focusedEntity.getHeadPitch());
+        this.setPos((float)x, (float)y, (float)z);
+
+        if (thirdPerson) {
+            // Move camera backwards, but check for wall collisions
+            float distance = 4.0f;
+            float clippedDist = clipToSpace(distance);
+            this.moveBy(-clippedDist, 0, 0);
         }
 
-        focus.interpolatedEyePosition(partialTicks, eye);
-        float yaw = focus.yaw();
-        float pitch = focus.pitch();
+        updateMatrices(window);
+        frustum.update(projectionMatrix, viewMatrix);
 
-        Vector3f forward = forwardVector(yaw, pitch);
-        Vector3f target = new Vector3f(eye).add(forward);
-
-        Matrix4f projection = new Matrix4f()
-                .perspective((float) Math.toRadians(fovDegrees), aspectRatio,
-                        nearPlane, farPlane, true);
-        projection.m11(projection.m11() * -1.0f);
-
-        Matrix4f view = new Matrix4f().lookAt(eye, target, new Vector3f(0.0f, 1.0f, 0.0f));
-        return new CameraView(projection, view, eye, nearPlane, farPlane);
+        // Store current as previous for next frame
+        this.prevYaw = focusedEntity.getHeadYaw();
+        this.prevPitch = focusedEntity.getHeadPitch();
+        this.prevPos.set(this.pos);
+        handleMouse(focusedEntity);
     }
 
-    private CameraView overhead() {
-        Vector3f pos = new Vector3f(0.0f, 96.0f, 0.0f);
-        Matrix4f projection = new Matrix4f()
-                .perspective((float) Math.toRadians(fovDegrees), aspectRatio,
-                        nearPlane, farPlane, true);
-        projection.m11(projection.m11() * -1.0f);
-        Matrix4f view = new Matrix4f().lookAt(pos,
-                new Vector3f(0.0f, 0.0f, 0.0f), new Vector3f(0.0f, 0.0f, -1.0f));
-        return new CameraView(projection, view, pos, nearPlane, farPlane);
+    public void tick() {
+        // Camera tick - mouse handling is done in update() method
+        // Movement is now handled by PlayerEntity using rigid body physics
+    }
+
+    public void handleMouse(Entity entity) {
+        if(entity == null) return;
+        RenderSurface renderSurface = StrataClient.getInstance().getRenderSurface();
+        double x = renderSurface.getMouseX();
+        double y = renderSurface.getMouseY();
+
+        if (firstMouse) {
+            lastMouseX = x;
+            lastMouseY = y;
+            firstMouse = false;
+        }
+
+        float offsetX = (float) (x - lastMouseX);
+        float offsetY = (float) (lastMouseY - y);
+        lastMouseX = x;
+        lastMouseY = y;
+
+        entity.setHeadYaw(entity.getHeadYaw() + offsetX * sensitivity);
+        entity.setHeadPitch(entity.getHeadPitch() - offsetY * sensitivity); // Adjusted sign for standard feel
+
+        if (entity.getHeadPitch() > 89.0f) entity.setHeadPitch(89.0f);
+        if (entity.getHeadPitch() < -89.0f) entity.setHeadPitch(-89.0f);
+    }
+
+    public void updateEyeHeight() {
+        if (this.focusedEntity != null) {
+            this.lastCameraY = this.cameraY;
+            this.cameraY = this.cameraY + (this.focusedEntity.getEyeHeight() - this.cameraY) * 0.5F;
+        }
+    }
+
+    private void setRotation(float yaw, float pitch) {
+        this.yaw = yaw;
+        this.pitch = pitch;
+
+        // Re-calculate the planes for clipping and movement
+        new Vector3f(0, 0, -1).rotate(this.rotation, horizontalPlane);
+        new Vector3f(0, 1, 0).rotate(this.rotation, verticalPlane);
+    }
+
+    private float clipToSpace(float distance) {
+
+        // Calculate cam collition
+        float f = distance;
+
+        // Example logic:
+        // RayResult hit = world.raycast(this.pos, horizontalPlane.negate(), distance);
+        // if (hit.type != MISS) return hit.distance;
+
+        return f;
+    }
+
+    protected void moveBy(float x, float y, float z) {
+        Vector3d offset = new Vector3d(z, y, -x).rotate((Quaterniondc) this.rotation);
+        this.pos.add(offset);
+    }
+
+    private void updateMatrices(Window window) {
+        // 1. Projection Matrix (Perspective)
+        float fov = (float) Math.toRadians(this.fov);
+        float aspectRatio = (float) window.framebufferWidth() / window.framebufferHeight();
+        projectionMatrix.setPerspective(fov, aspectRatio, Z_NEAR, Z_FAR);
+
+        // View Matrix
+        viewMatrix.identity()
+                .rotate((float) Math.toRadians(pitch), 1, 0, 0)
+                .rotate((float) Math.toRadians(yaw), 0, 1, 0)
+                .translate((float) -pos.getX(), (float) -pos.getY(), (float) -pos.getZ());
+    }
+
+    private double lerp(double pct, double start, double end) {
+        return start + pct * (end - start);
+    }
+
+    // ==================== Frustum Culling Methods ====================
+
+    /**
+     * Tests if a point is visible in the camera's frustum.
+     */
+    public boolean isPointVisible(float x, float y, float z) {
+        return frustum.testPoint(x, y, z);
     }
 
     /**
-     * Computes a forward unit vector from yaw and pitch in degrees, matching the
-     * world's convention (yaw around Y, pitch around the horizontal).
+     * Tests if a sphere is visible in the camera's frustum.
      */
-    public static Vector3f forwardVector(float yaw, float pitch) {
-        double yawRad = Math.toRadians(yaw);
-        double pitchRad = Math.toRadians(pitch);
-        return new Vector3f(
-                (float) (Math.cos(yawRad) * Math.cos(pitchRad)),
-                (float) Math.sin(pitchRad),
-                (float) (Math.sin(yawRad) * Math.cos(pitchRad))).normalize();
+    public boolean isSphereVisible(float x, float y, float z, float radius) {
+        return frustum.testSphere(x, y, z, radius);
     }
 
-    // ===============================================================
-    // Configuration
-    // ===============================================================
-
-    public void setAspectRatio(float aspectRatio) {
-        this.aspectRatio = aspectRatio;
+    /**
+     * Tests if an AABB is visible in the camera's frustum.
+     */
+    public boolean isAabbVisible(float minX, float minY, float minZ,
+                                 float maxX, float maxY, float maxZ) {
+        return frustum.testAabb(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
-    public float nearPlane() {
-        return nearPlane;
+    /**
+     * Tests if a cube is visible.
+     * Useful for chunks (16x16x16 cubes).
+     */
+    public boolean isCubeVisible(float centerX, float centerY, float centerZ, float size) {
+        return frustum.testCube(centerX, centerY, centerZ, size);
     }
 
-    public float farPlane() {
-        return farPlane;
+    /**
+     * Tests visibility with distance culling.
+     * Combines frustum culling with max render distance.
+     */
+    public boolean isSphereVisibleWithDistance(float x, float y, float z, float radius,
+                                               float maxDistance) {
+        return frustum.testSphereWithDistance(
+                x, y, z, radius,
+                (float) pos.getX(), (float) pos.getY(), (float) pos.getZ(),
+                maxDistance
+        );
+    }
+
+    /**
+     * Tests if an AABB is visible with distance culling.
+     */
+    public boolean isAabbVisibleWithDistance(AABB aabb,
+                                             float maxDistance) {
+        return frustum.testAabbWithDistance(
+                aabb,
+                pos.toVec3f(),
+                maxDistance
+        );
+    }
+
+    public void setPos(float x, float y, float z) {
+        this.pos.set(x, y, z);
+    }
+
+    public Vec3d getPos() {
+        return this.pos;
+    }
+
+    public Matrix4f getViewMatrix() {
+        return viewMatrix;
+    }
+
+    public Matrix4f getProjectionMatrix() {
+        return projectionMatrix;
+    }
+
+    public Frustum getFrustum() {
+        return frustum;
+    }
+
+    public float getFov() {
+        return fov;
+    }
+
+    public void setFov(float fov) {
+        this.fov = fov;
+    }
+
+    public float getZNear() {
+        return Z_NEAR;
+    }
+
+    public float getZFar() {
+        return Z_FAR;
+    }
+
+    public float getPitch() {
+        return pitch;
+    }
+
+    public float getYaw() {
+        return yaw;
+    }
+
+    public Entity getFocusedEntity() {
+        return focusedEntity;
     }
 }

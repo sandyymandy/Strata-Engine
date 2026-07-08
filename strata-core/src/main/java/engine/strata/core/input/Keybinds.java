@@ -44,39 +44,88 @@ public final class Keybinds {
     // Movement
     // ===============================================================
 
-    public static final Keybind FORWARD = new Keybind(
-            Identifier.of(Identifier.ENGINE_NAMESPACE, "forward"), GLFW.GLFW_KEY_W);
+    public static final Keybind HIDE_CURSOR = new Keybind(
+            Identifier.ofEngine("hide_cursor"),
+            GLFW.GLFW_KEY_ESCAPE
+    );
 
-    public static final Keybind BACKWARD = new Keybind(
-            Identifier.of(Identifier.ENGINE_NAMESPACE, "backward"), GLFW.GLFW_KEY_S);
+    public static final Keybind FORWARDS = new Keybind(
+            Identifier.ofEngine("forwards"),
+            GLFW.GLFW_KEY_W
+    );
+
+    public static final Keybind BACKWARDS = new Keybind(
+            Identifier.ofEngine("backwards"),
+            GLFW.GLFW_KEY_S
+    );
 
     public static final Keybind LEFT = new Keybind(
-            Identifier.of(Identifier.ENGINE_NAMESPACE, "left"), GLFW.GLFW_KEY_A);
+            Identifier.ofEngine("left"),
+            GLFW.GLFW_KEY_A
+    );
 
     public static final Keybind RIGHT = new Keybind(
-            Identifier.of(Identifier.ENGINE_NAMESPACE, "right"), GLFW.GLFW_KEY_D);
+            Identifier.ofEngine("right"),
+            GLFW.GLFW_KEY_D
+    );
 
     public static final Keybind UP = new Keybind(
-            Identifier.of(Identifier.ENGINE_NAMESPACE, "up"), GLFW.GLFW_KEY_SPACE);
+            Identifier.ofEngine("up"),
+            GLFW.GLFW_KEY_E
+    );
 
     public static final Keybind DOWN = new Keybind(
-            Identifier.of(Identifier.ENGINE_NAMESPACE, "down"), GLFW.GLFW_KEY_LEFT_CONTROL);
+            Identifier.ofEngine("down"),
+            GLFW.GLFW_KEY_Q
+    );
+
+    public static final Keybind JUMP = new Keybind(
+            Identifier.ofEngine("jump"),
+            GLFW.GLFW_KEY_SPACE
+    );
+
+    public static final Keybind CRAWL = new Keybind(
+            Identifier.ofEngine("crawl"),
+            GLFW.GLFW_KEY_C
+    );
+
+    public static final Keybind CROUCH = new Keybind(
+            Identifier.ofEngine("crouch"),
+            GLFW.GLFW_KEY_LEFT_CONTROL
+    );
 
     public static final Keybind FAST = new Keybind(
-            Identifier.of(Identifier.ENGINE_NAMESPACE, "fast"), GLFW.GLFW_KEY_LEFT_SHIFT);
+            Identifier.ofEngine("fast"),
+            GLFW.GLFW_KEY_LEFT_SHIFT
+    );
 
-    // ===============================================================
-    // Interaction
-    // ===============================================================
+    public static final Keybind DEBUG_PLACE = new Keybind(
+            Identifier.ofEngine("debug_place"),
+            GLFW.GLFW_KEY_P
+    );
 
-    public static final Keybind RELEASE_CURSOR = new Keybind(
-            Identifier.of(Identifier.ENGINE_NAMESPACE, "release_cursor"), GLFW.GLFW_KEY_ESCAPE);
+    public static final Keybind INTERACT = new Keybind(
+            Identifier.ofEngine("interact"),
+            GLFW.GLFW_KEY_E
+    );
 
     public static final Keybind PLACE = new Keybind(
-            Identifier.of(Identifier.ENGINE_NAMESPACE, "place"),
-            InputSystem.ofMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT));
+            Identifier.ofEngine("place"),
+            InputSystem.ofMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT)
+    );
 
     public static final Keybind REMOVE = new Keybind(
-            Identifier.of(Identifier.ENGINE_NAMESPACE, "remove"),
-            InputSystem.ofMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT));
+            Identifier.ofEngine("remove"),
+            InputSystem.ofMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT)
+    );
+
+    public static final Keybind MORPH_NEXT = new Keybind(
+            Identifier.ofEngine("morph"),
+            GLFW.GLFW_KEY_N
+    );
+
+    public static final Keybind MORPH_PREV = new Keybind(
+            Identifier.ofEngine("morphp"),
+            GLFW.GLFW_KEY_B
+    );
 }

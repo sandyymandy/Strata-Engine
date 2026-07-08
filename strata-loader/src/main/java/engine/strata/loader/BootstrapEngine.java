@@ -3,6 +3,8 @@ package engine.strata.loader;
 import engine.strata.api.entrypoint.ClientEntrypoint;
 import engine.strata.api.entrypoint.InitializationEntrypoint;
 import engine.strata.api.entrypoint.PreLaunchEntrypoint;
+import engine.strata.api.instance.InstancePaths;
+import engine.strata.api.registry.Registry;
 import engine.strata.api.resource.AddonPackFactory;
 import engine.strata.api.resource.ResourceManager;
 import engine.strata.api.resource.ResourceProvider;
@@ -33,23 +35,23 @@ import java.util.List;
  * <p>Each engine instance holds exactly one game. The graphical launcher
  * spawns the loader JVM with a single argument:
  * <ul>
- *   <li>{@code --gameInstance <path>} — the isolated instance root directory.
- *       The loader always resolves the game archive as
- *       {@code <path>/game.zip}; no other discovery mechanism exists.</li>
+ * <li>{@code --gameInstance <path>} — the isolated instance root directory.
+ * The loader always resolves the game archive as
+ * {@code <path>/game.zip}; no other discovery mechanism exists.</li>
  * </ul>
  *
  * <h2>Boot Phases</h2>
  * <ul>
- *   <li><b>Phase 1 – Boot:</b> Resolve instance → bind {@link FileManagerContext} →
- *       open {@code game.zip} at the instance root and parse its manifest →
- *       provision missing plugins/addons from the game zip → scan plugins →
- *       build dependency DAG → init Mixin → load JARs via
- *       {@link KnotClassLoader} → fire entrypoints → freeze registries.</li>
- *   <li><b>Phase 2 – Load:</b> Build the virtual {@code ResourceManager}
- *       by mounting all addon sources in priority order. No files are extracted —
- *       everything is streamed directly from zips, folders, or plugin JARs.</li>
- *   <li><b>Phase 3 – Hot-Swap:</b> Unloads all packs and re-executes Phase 2.
- *       Triggered externally (e.g. F5 in-engine) via {@link #hotSwapReload()}.</li>
+ * <li><b>Phase 1 – Boot:</b> Resolve instance → bind {@link FileManagerContext} →
+ * open {@code game.zip} at the instance root and parse its manifest →
+ * provision missing plugins/addons from the game zip → scan plugins →
+ * build dependency DAG → init Mixin → load JARs via
+ * {@link KnotClassLoader} → fire entrypoints → freeze registries.</li>
+ * <li><b>Phase 2 – Load:</b> Build the virtual {@code ResourceManager}
+ * by mounting all addon sources in priority order. No files are extracted —
+ * everything is streamed directly from zips, folders, or plugin JARs.</li>
+ * <li><b>Phase 3 – Hot-Swap:</b> Unloads all packs and re-executes Phase 2.
+ * Triggered externally (e.g. F5 in-engine) via {@link #hotSwapReload()}.</li>
  * </ul>
  */
 public final class BootstrapEngine {
@@ -110,8 +112,15 @@ public final class BootstrapEngine {
          * lives under the hidden temp directory to keep it out of user-visible
          * instance folders.
          */
-        engine.strata.api.instance.InstancePaths.install(
+        InstancePaths.install(
                 instance.root(), instance.temp().resolve("shader-cache"));
+
+        /*
+         * Connect the API registry holder to the loader's concrete implementation.
+         * This allows core API subsystems and third-party plugins to access and interact
+         * with registries cleanly without creating compile-time circular dependencies.
+         */
+        Registry.init(RegistryManager.INSTANCE);
 
         /*
          * Discover the built-in base plugin (the engine core) from the classpath.
@@ -158,7 +167,7 @@ public final class BootstrapEngine {
         PluginGraph graph = PluginGraph.resolve(discovered, activeManifest.requiredPlugins());
         this.orderedPlugins = graph.topologicalOrder();
         LOG.info("[BootstrapEngine] - Phase1 - Load order: {}",
-            orderedPlugins.stream().map(p -> p.id().toString()).toList());
+                orderedPlugins.stream().map(p -> p.id().toString()).toList());
 
         // Initialise Mixin BEFORE any plugin class is loaded.
         MixinEngine mixin = new MixinEngine();
@@ -180,7 +189,7 @@ public final class BootstrapEngine {
             }
             knot.addJar(plugin);
             LOG.info("[BootstrapEngine] - Phase1 - Loaded JAR: {} ({})",
-                plugin.jarPath().getFileName(), plugin.id());
+                    plugin.jarPath().getFileName(), plugin.id());
         }
         Thread.currentThread().setContextClassLoader(knot);
         loadedPlugins = orderedPlugins;
@@ -189,14 +198,14 @@ public final class BootstrapEngine {
         LOG.info("[BootstrapEngine] - Phase1 - Firing PreLaunch entrypoints.");
         for (PluginContainer plugin : orderedPlugins) {
             plugin.invokeEntrypoints(PreLaunchEntrypoint.class, loaderFor(plugin),
-                PreLaunchEntrypoint::onPreLaunch);
+                    PreLaunchEntrypoint::onPreLaunch);
         }
 
         // Fire Initialization entrypoints.
         LOG.info("[BootstrapEngine] - Phase1 - Firing Initialization entrypoints.");
         for (PluginContainer plugin : orderedPlugins) {
             plugin.invokeEntrypoints(InitializationEntrypoint.class, loaderFor(plugin),
-                InitializationEntrypoint::onInitialize);
+                    InitializationEntrypoint::onInitialize);
         }
 
         // Freeze all registries — no further registration after this point.
@@ -224,9 +233,9 @@ public final class BootstrapEngine {
                 .anyMatch(p -> BASE_PLUGIN_ID.equals(p.id().toString()));
         if (!present) {
             throw new StrataBootException(
-                "[BootstrapEngine] - Fatal - The built-in base plugin '" + BASE_PLUGIN_ID
-                + "' was not found on the classpath. The engine core jar must sit next to the "
-                + "loader (production) or strata-core must be on the classpath (developer mode).");
+                    "[BootstrapEngine] - Fatal - The built-in base plugin '" + BASE_PLUGIN_ID
+                            + "' was not found on the classpath. The engine core jar must sit next to the "
+                            + "loader (production) or strata-core must be on the classpath (developer mode).");
         }
     }
 
@@ -246,7 +255,7 @@ public final class BootstrapEngine {
         LOG.info("[BootstrapEngine] - Client - Firing client entrypoints.");
         for (PluginContainer plugin : orderedPlugins) {
             plugin.invokeEntrypoints(ClientEntrypoint.class, loaderFor(plugin),
-                ClientEntrypoint::onClientInitialize);
+                    ClientEntrypoint::onClientInitialize);
         }
         LOG.info("[BootstrapEngine] - Client - Client session ended.");
     }
@@ -262,8 +271,8 @@ public final class BootstrapEngine {
      *
      * <p>Mount order (highest priority first):
      * <ol>
-     *   <li>External addons from instance {@code /addons}, in manifest declaration order.</li>
-     *   <li>Addons embedded inside plugin JARs, in plugin load order.</li>
+     * <li>External addons from instance {@code /addons}, in manifest declaration order.</li>
+     * <li>Addons embedded inside plugin JARs, in plugin load order.</li>
      * </ol>
      */
     private void phase2Load() {
@@ -282,7 +291,7 @@ public final class BootstrapEngine {
         mountEmbeddedAddons(rm, packFactory);
 
         LOG.info("[BootstrapEngine] - Phase2 - Virtual filesystem ready. {} pack(s) mounted.",
-            rm.packs().size());
+                rm.packs().size());
         LOG.info("[BootstrapEngine] - Phase2 - Delegating data ingestion to Base Plugin.");
     }
 
@@ -317,8 +326,8 @@ public final class BootstrapEngine {
             if (!Files.exists(addonPath)) {
                 // Should have been caught by GameZipInstaller — defensive check.
                 throw new StrataBootException(
-                    "[BootstrapEngine] - Fatal - Required addon '" + addonName
-                    + "' is missing from the instance addons directory after provisioning.");
+                        "[BootstrapEngine] - Fatal - Required addon '" + addonName
+                                + "' is missing from the instance addons directory after provisioning.");
             }
 
             try {
@@ -330,11 +339,11 @@ public final class BootstrapEngine {
                     LOG.info("[BootstrapEngine] - Phase2 - Mounted folder addon: {}", addonName);
                 } else {
                     LOG.warn("[BootstrapEngine] - Phase2 - Skipped unrecognised addon entry: {}",
-                        addonName);
+                            addonName);
                 }
             } catch (IOException e) {
                 throw new StrataBootException(
-                    "[BootstrapEngine] - Fatal - Failed to mount addon '" + addonName + "'.", e);
+                        "[BootstrapEngine] - Fatal - Failed to mount addon '" + addonName + "'.", e);
             }
         }
     }
@@ -346,13 +355,13 @@ public final class BootstrapEngine {
 
             try {
                 rm.addPack(packFactory.fromJar(
-                    plugin.jarPath(), addonId, plugin.id().toString()));
+                        plugin.jarPath(), addonId, plugin.id().toString()));
                 LOG.info("[BootstrapEngine] - Phase2 - Mounted embedded addon '{}' from plugin '{}'.",
-                    addonId, plugin.id());
+                        addonId, plugin.id());
             } catch (IOException e) {
                 throw new StrataBootException(
-                    "[BootstrapEngine] - Fatal - Failed to mount embedded addon from plugin '"
-                    + plugin.id() + "'.", e);
+                        "[BootstrapEngine] - Fatal - Failed to mount embedded addon from plugin '"
+                                + plugin.id() + "'.", e);
             }
         }
     }
@@ -372,15 +381,15 @@ public final class BootstrapEngine {
     private static GameManifest loadManifestFromZip(Path zipPath) {
         if (!Files.exists(zipPath)) {
             throw new StrataBootException(
-                "[BootstrapEngine] - Fatal - No game.zip found at the instance root: "
-                + zipPath + ". Use the launcher's 'Add Game' action to install a game "
-                + "into this instance.");
+                    "[BootstrapEngine] - Fatal - No game.zip found at the instance root: "
+                            + zipPath + ". Use the launcher's 'Add Game' action to install a game "
+                            + "into this instance.");
         }
         try (GameZipView view = new GameZipView(zipPath)) {
             return GameManifest.parse(view.openManifest(), zipPath.getFileName().toString(), zipPath);
         } catch (IOException e) {
             throw new StrataBootException(
-                "[BootstrapEngine] - Fatal - Failed to read manifest from game zip: " + zipPath, e);
+                    "[BootstrapEngine] - Fatal - Failed to read manifest from game zip: " + zipPath, e);
         }
     }
 }

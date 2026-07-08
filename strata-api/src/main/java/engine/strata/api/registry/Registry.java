@@ -1,62 +1,112 @@
 package engine.strata.api.registry;
 
+import engine.strata.api.registry.Identifier;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
 
 /**
  * A generic, namespaced registry.
  *
- * <p>Registries are <em>open</em> during Phase 1 (Boot / {@code onInitialize})
- * and become <em>frozen</em> once the engine transitions to Phase 2 (Load).
- * Any attempt to register after the freeze throws {@link IllegalStateException}.
+ * <p>Plugins use this class via static reference constants to access and register game content.
+ * All mutations flow through an injected internal provider to keep the storage implementation
+ * decoupled inside the engine loader layer.</p>
  *
- * @param <V> the type of values stored in this registry.
+ * @param <T> the type of values stored in this registry.
  */
-public interface Registry<V> {
+public final class Registry<T> {
+
+    private final Identifier registryId;
+    private static BackingStoreProvider provider;
 
     /**
-     * Registers {@code value} under the given {@link Identifier}.
+     * Internal constructor. Registries are declared in the API but managed by the engine provider.
+     */
+    private Registry(Identifier registryId) {
+        this.registryId = registryId;
+    }
+
+    // ===============================================================
+    // Bridge Initialization (Called only by strata-loader)
+    // ===============================================================
+
+    /**
+     * Initializes the static backing provider link.
+     * Called exactly once by the loader bootstrap sequence.
+     */
+    public static void init(BackingStoreProvider implementation) {
+        if (provider != null) {
+            throw new IllegalStateException("[Registry] - Error - Backing provider already initialized!");
+        }
+        provider = implementation;
+    }
+
+    /**
+     * Creates a new managed registry wrapper container.
+     */
+    public static <V> Registry<V> create(Identifier id) {
+        return new Registry<>(id);
+    }
+
+    // ===============================================================
+    // Static API Contract
+    // ===============================================================
+
+    /**
+     * The static entry point for all registrations. Safe to call during Phase 1 initialization.
      *
-     * @param id    the namespaced key.
-     * @param value the object to register.
-     * @return the same {@code value} for chaining or static field assignment.
-     * @throws IllegalStateException    if the registry is frozen.
-     * @throws IllegalArgumentException if {@code id} is already registered.
+     * @throws IllegalStateException if called after the registry system has frozen.
      */
-    V register(Identifier id, V value);
+    public static <V, E extends V> E register(Registry<V> registry, Identifier id, E entry) {
+        if (provider == null) {
+            throw new IllegalStateException("[Registry] - Error - Registries are not available yet!");
+        }
+        provider.getStore(registry).put(id, entry);
+        return entry;
+    }
 
-    /**
-     * Looks up a value by its {@link Identifier}.
-     *
-     * @param id the key to look up.
-     * @return an {@link Optional} containing the value, or empty if not found.
-     */
-    Optional<V> get(Identifier id);
+    // ===============================================================
+    // Instance Retrieval API
+    // ===============================================================
 
-    /**
-     * Returns the {@link Identifier} that {@code value} was registered under.
-     *
-     * @param value the registered object.
-     * @return an {@link Optional} containing the key, or empty if not registered.
-     */
-    Optional<Identifier> getKey(V value);
+    public T get(Identifier id) {
+        return provider.getStore(this).get(id);
+    }
 
-    /**
-     * Returns an immutable snapshot of all registered {@link Identifier Identifiers}.
-     *
-     * @return an unmodifiable {@link Set} of keys.
-     */
-    Set<Identifier> keySet();
+    public Optional<Identifier> getKey(T value) {
+        return provider.getStore(this).getKey(value);
+    }
 
-    /**
-     * Prevents further registrations. Called by the Loader at the end of Boot.
-     */
-    void freeze();
+    public Collection<T> values() {
+        return provider.getStore(this).values();
+    }
 
-    /**
-     * Returns {@code true} if this registry is frozen and accepts no further registrations.
-     *
-     * @return whether the registry is frozen.
-     */
-    boolean isFrozen();
+    public Set<Identifier> keySet() {
+        return provider.getStore(this).keySet();
+    }
+
+    public int size() {
+        return provider.getStore(this).size();
+    }
+
+    public Identifier getRegistryId() {
+        return registryId;
+    }
+
+    // ===============================================================
+    // Internal Bridge Interfaces
+    // ===============================================================
+
+    public interface BackingStoreProvider {
+        <V> BackingStore<V> getStore(Registry<V> registry);
+    }
+
+    public interface BackingStore<V> {
+        void put(Identifier id, V value);
+        V get(Identifier id);
+        Optional<Identifier> getKey(V value);
+        Collection<V> values();
+        Set<Identifier> keySet();
+        int size();
+    }
 }

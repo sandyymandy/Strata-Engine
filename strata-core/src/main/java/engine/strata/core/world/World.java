@@ -1,9 +1,16 @@
 package engine.strata.core.world;
 
+import engine.helios.physics.PhysicsManager;
 import engine.strata.core.entity.Entity;
-import engine.strata.core.entity.EntityKey;
+import engine.strata.core.entity.util.EntityKey;
 import engine.strata.core.entity.entities.PlayerEntity;
+import engine.strata.core.registries.BlockRegistry;
+import engine.strata.core.registries.Registries;
+import engine.strata.core.util.BlockPos;
 import engine.strata.core.util.CoreLogger;
+import engine.strata.core.util.Vec3d;
+import engine.strata.core.util.math.Random;
+import engine.strata.core.world.block.Block;
 import engine.strata.core.world.chunk.ChunkGenerator;
 import engine.strata.core.world.chunk.ChunkManager;
 import engine.strata.core.world.chunk.ChunkPos;
@@ -11,7 +18,6 @@ import engine.strata.core.world.chunk.SubChunk;
 import engine.strata.core.world.mesh.ChunkMeshBuilder;
 import engine.strata.core.world.render.MaterialRegistry;
 import org.apache.logging.log4j.Logger;
-import org.joml.Vector3d;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,21 +47,24 @@ public final class World {
 
     private static final Logger LOG = CoreLogger.get(World.class);
 
-    private static final int CHUNK_UPDATE_THRESHOLD = 1;
-
     private final ConcurrentHashMap<UUID, Entity> entities = new ConcurrentHashMap<>();
     private volatile List<Entity> entityList = new ArrayList<>();
 
+    // Chunk system
     private final ChunkManager chunkManager;
     private final ChunkGenerator chunkGenerator;
     private final ChunkMeshBuilder chunkMeshBuilder;
     private final MaterialRegistry materials;
+    private PhysicsManager physicsManager;
 
     private final long seed;
     private final String worldName;
+    private final Random random = new Random(System.currentTimeMillis());
 
+    // Player position tracking for chunk loading
     private int lastPlayerChunkX = Integer.MAX_VALUE;
     private int lastPlayerChunkZ = Integer.MAX_VALUE;
+    private static final int CHUNK_UPDATE_THRESHOLD = 1; // Update chunks every N chunks moved
 
     // ===============================================================
     // Construction
@@ -74,16 +83,15 @@ public final class World {
         this.seed = seed;
         this.materials = materials;
 
+        // Initialize chunk system
         this.chunkManager = new ChunkManager();
         this.chunkGenerator = new ChunkGenerator(chunkManager, seed);
         this.chunkMeshBuilder = new ChunkMeshBuilder(chunkManager, materials);
 
-        LOG.info("[World] - Create - World '{}' created with seed {}", worldName, seed);
-    }
+        this.physicsManager = new PhysicsManager(this);
 
-    // ===============================================================
-    // Lifecycle
-    // ===============================================================
+        LOG.info("Creating world '{}' with seed {}", worldName, seed);
+    }
 
     /**
      * Sets the render distance and starts the generation and meshing threads.
@@ -108,16 +116,23 @@ public final class World {
             }
         }
         requestDirtyMeshes();
+
+        // Tick physics (will automatically pause physics for entities in unloaded chunks)
+        physicsManager.tick();
     }
 
     // ===============================================================
     // Chunk Streaming
     // ===============================================================
 
+    /**
+     * Updates chunks around player with movement threshold.
+     * Uses square radius loading pattern starting from player chunk.
+     */
     private void updateChunksAroundPlayer(Entity player) {
-        Vector3d pos = player.position();
-        int playerChunkX = Math.floorDiv((int) Math.floor(pos.x), SubChunk.SIZE);
-        int playerChunkZ = Math.floorDiv((int) Math.floor(pos.z), SubChunk.SIZE);
+        Vec3d pos = player.getPosition();
+        int playerChunkX = Math.floorDiv((int) Math.floor(pos.getX()), SubChunk.SIZE);
+        int playerChunkZ = Math.floorDiv((int) Math.floor(pos.getZ()), SubChunk.SIZE);
 
         int dx = Math.abs(playerChunkX - lastPlayerChunkX);
         int dz = Math.abs(playerChunkZ - lastPlayerChunkZ);
@@ -127,10 +142,10 @@ public final class World {
         lastPlayerChunkX = playerChunkX;
         lastPlayerChunkZ = playerChunkZ;
 
-        for (ChunkPos toLoad : chunkManager.chunksToLoad(pos.x, pos.z)) {
+        for (ChunkPos toLoad : chunkManager.getChunksToLoad(pos.getX(), pos.getZ())) {
             chunkGenerator.requestGeneration(toLoad.x(), toLoad.z());
         }
-        for (ChunkPos toUnload : chunkManager.chunksToUnload(pos.x, pos.z)) {
+        for (ChunkPos toUnload : chunkManager.getChunksToUnload(pos.getX(), pos.getZ())) {
             chunkManager.removeChunk(toUnload.x(), toUnload.z());
         }
     }
@@ -143,16 +158,16 @@ public final class World {
      * @param z spawn world Z.
      */
     public void preloadChunks(double x, double z) {
-        for (ChunkPos toLoad : chunkManager.chunksToLoad(x, z)) {
+        for (ChunkPos toLoad : chunkManager.getChunksToLoad(x, z)) {
             chunkGenerator.requestGeneration(toLoad.x(), toLoad.z());
         }
         LOG.info("[World] - Preload - Requested spawn chunks around [{}, {}]", x, z);
     }
 
     private void requestDirtyMeshes() {
-        for (var chunk : chunkManager.allChunks()) {
+        for (var chunk : chunkManager.getAllChunks()) {
             if (chunk.isGenerated() && chunk.needsRemesh()) {
-                chunkMeshBuilder.requestMesh(new ChunkPos(chunk.chunkX(), chunk.chunkZ()));
+                chunkMeshBuilder.requestMesh(new ChunkPos(chunk.getChunkX(), chunk.getChunkZ()));
             }
         }
     }
@@ -161,21 +176,70 @@ public final class World {
     // Blocks
     // ===============================================================
 
-    public short getBlock(int worldX, int worldY, int worldZ) {
-        return chunkManager.getBlock(worldX, worldY, worldZ);
+    /**
+     * Gets a block at a BlockPos.
+     */
+    public Block getBlock(BlockPos pos) {
+        return BlockRegistry.getByNumericId(chunkManager.getBlock(pos.getX(), pos.getY(), pos.getZ()));
     }
 
-    public void setBlock(int worldX, int worldY, int worldZ, short blockId) {
-        chunkManager.setBlock(worldX, worldY, worldZ, blockId);
+    /**
+     * Sets a block at a BlockPos.
+     */
+    public void setBlock(BlockPos pos, short blockId) {
+        chunkManager.setBlock(pos.getX(), pos.getY(), pos.getZ(), blockId);
     }
 
-    public boolean isAir(int worldX, int worldY, int worldZ) {
-        return getBlock(worldX, worldY, worldZ) == 0;
+    /**
+     * Sets a block at a BlockPos.
+     */
+    public void setBlock(BlockPos pos, Block block) {
+        setBlock(pos, block.getNumericId());
+    }
+
+    /**
+     * Checks if a block position is air.
+     */
+    public boolean isAir(BlockPos pos) {
+        return getBlockId(pos) == 0;
+    }
+
+    /**
+     * Gets a block id at a BlockPos.
+     */
+    public short getBlockId(BlockPos pos) {
+        return chunkManager.getBlock(pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    /**
+     * Gets the block at entity's feet position.
+     */
+    public short getBlockAtEntity(Entity entity) {
+        return getBlockId(new BlockPos(entity.getPosition()));
+    }
+
+    /**
+     * Gets the block at entity's eye position.
+     */
+    public short getBlockAtEntityEye(Entity entity) {
+        Vec3d eyePos = entity.getPosition().add(0, entity.getEyeHeight(), 0);
+        return getBlockId(new BlockPos(eyePos));
+    }
+
+    /**
+     * Checks if the chunk at the given world position is loaded.
+     */
+    public boolean isChunkLoaded(double worldX, double worldZ) {
+        return chunkManager.isChunkLoadedAtWorldPos(worldX, worldZ);
     }
 
     // ===============================================================
     // Entities
     // ===============================================================
+
+    public Entity spawnEntity(EntityKey<?> entityKey, Vec3d pos) {
+        return spawnEntity(entityKey, pos.getX(), pos.getY(), pos.getZ());
+    }
 
     public <T extends Entity> T spawnEntity(EntityKey<T> key, double x, double y, double z) {
         T entity = key.create(this);
@@ -189,14 +253,29 @@ public final class World {
             LOG.warn("[World] - Warning - Attempted to add a null entity");
             return;
         }
-        entities.put(entity.uuid(), entity);
+        UUID id = entity.getUuid();
+        entities.put(id, entity);
         updateEntityList();
+
+        physicsManager.registerRigidBody(entity);
+
+        LOG.debug("Added entity {} with ID {}", entity.getClass().getSimpleName(), id);
     }
 
     public void removeEntity(UUID id) {
-        if (entities.remove(id) != null) {
+        Entity removed = entities.remove(id);
+        if (removed != null) {
+
+            physicsManager.unregisterRigidBody(removed);
+
             updateEntityList();
+            LOG.debug("Removed entity {} with ID {}", removed.getClass().getSimpleName(), id);
         }
+    }
+
+    public void removeEntity(Entity entity) {
+        entities.entrySet().removeIf(entry -> entry.getValue() == entity);
+        updateEntityList();
     }
 
     public List<Entity> getEntities() {
@@ -239,16 +318,39 @@ public final class World {
     // Teardown
     // ===============================================================
 
+    public void clearEntities() {
+        entities.clear();
+        updateEntityList();
+        LOG.info("Cleared all entities");
+    }
+
+    public void clearChunks() {
+        chunkManager.clear();
+        LOG.info("Cleared all chunks");
+    }
+
+    public void clear() {
+        clearEntities();
+        clearChunks();
+        LOG.info("Cleared world '{}'", worldName);
+    }
+
     /**
      * Stops the chunk threads and clears all entities and chunks.
      */
     public void shutdown() {
         LOG.info("[World] - Shutdown - Shutting down world '{}'", worldName);
+
         chunkGenerator.stop();
         chunkMeshBuilder.stop();
-        entities.clear();
-        updateEntityList();
-        chunkManager.clear();
+        physicsManager.clear();
+
+        clear();
         LOG.info("[World] - Shutdown - World '{}' shut down", worldName);
     }
+
+    public PhysicsManager getPhysicsManager() {
+        return physicsManager;
+    }
+
 }

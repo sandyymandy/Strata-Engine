@@ -1,6 +1,6 @@
 package engine.strata.core.world.chunk;
 
-import engine.strata.core.world.block.Blocks;
+import engine.strata.core.registries.BlockRegistry;
 
 import java.util.Arrays;
 
@@ -67,9 +67,9 @@ public final class SubChunk {
         this.subChunkY = subChunkY;
         this.subChunkZ = subChunkZ;
 
-        short air = Blocks.AIR.numericId();
+        // Initialize all layers as air
         for (int y = 0; y < SIZE; y++) {
-            layers[y] = new ChunkLayer(air);
+            layers[y] = new ChunkLayer(BlockRegistry.AIR.getNumericId());
         }
     }
 
@@ -87,7 +87,7 @@ public final class SubChunk {
      */
     public short getBlock(int x, int y, int z) {
         if (x < 0 || x >= SIZE || y < 0 || y >= SIZE || z < 0 || z >= SIZE) {
-            return Blocks.AIR.numericId();
+            return BlockRegistry.AIR.getNumericId();
         }
         if (uniform) {
             return uniformBlockId;
@@ -124,20 +124,20 @@ public final class SubChunk {
         short previous = uniformBlockId;
         uniform = false;
         for (int y = 0; y < SIZE; y++) {
-            if (layers[y].isUniform() && layers[y].uniformBlock() != previous) {
+            if (layers[y].isUniform() && layers[y].getUniformBlock() != previous) {
                 layers[y] = new ChunkLayer(previous);
             }
         }
     }
 
     private void checkEmpty() {
-        short air = Blocks.AIR.numericId();
+        short air = BlockRegistry.AIR.getNumericId();
         if (uniform) {
             empty = (uniformBlockId == air);
             return;
         }
         for (ChunkLayer layer : layers) {
-            if (!layer.isUniform() || layer.uniformBlock() != air) {
+            if (!layer.isUniform() || layer.getUniformBlock() != air) {
                 empty = false;
                 return;
             }
@@ -149,9 +149,9 @@ public final class SubChunk {
         if (uniform) {
             return;
         }
-        short first = layers[0].isUniform() ? layers[0].uniformBlock() : layers[0].getBlock(0, 0);
+        short first = layers[0].isUniform() ? layers[0].getUniformBlock() : layers[0].getBlock(0, 0);
         for (ChunkLayer layer : layers) {
-            if (!layer.isUniform() || layer.uniformBlock() != first) {
+            if (!layer.isUniform() || layer.getUniformBlock() != first) {
                 uniform = false;
                 return;
             }
@@ -213,19 +213,23 @@ public final class SubChunk {
     }
 
     /** @return the uniform block id, or air if not uniform. */
-    public short uniformBlockId() {
-        return uniform ? uniformBlockId : Blocks.AIR.numericId();
+    public short getUniformBlockId() {
+        return uniform ? uniformBlockId : BlockRegistry.AIR.getNumericId();
     }
 
-    public int subChunkX() {
+    public boolean hasBlockStates() {
+        return blockStates != null;
+    }
+
+    public int getSubChunkX() {
         return subChunkX;
     }
 
-    public int subChunkY() {
+    public int getSubChunkY() {
         return subChunkY;
     }
 
-    public int subChunkZ() {
+    public int getSubChunkZ() {
         return subChunkZ;
     }
 
@@ -235,10 +239,10 @@ public final class SubChunk {
      *
      * @return an approximate byte count.
      */
-    public int memoryUsage() {
+    public int getMemoryUsage() {
         int usage = layers.length * 4;
         for (ChunkLayer layer : layers) {
-            usage += layer.memoryUsage();
+            usage += layer.getMemoryUsage();
         }
         if (blockStates != null) {
             usage += blockStates.length * 4;
@@ -305,11 +309,11 @@ public final class SubChunk {
             return uniform;
         }
 
-        short uniformBlock() {
+        short getUniformBlock() {
             return uniformBlock;
         }
 
-        int memoryUsage() {
+        int getMemoryUsage() {
             return uniform ? 3 : (3 + AREA * 2);
         }
     }

@@ -1,4 +1,4 @@
-/.gradle/
+ 1  /.gradle/
 /strata-core/build/
 /build/
 /strata-loader/build/
@@ -6,3 +6,5 @@
 /logs/
 /strata-api/build/
 /.strata-dev/
+/run/
+/.gradle/

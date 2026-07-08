@@ -1,21 +1,19 @@
 package engine.strata.core.client;
 
+import engine.helios.rendering.backend.RenderSurface;
 import engine.strata.api.resource.ResourceManager;
 import engine.strata.api.resource.ResourceProvider;
-import engine.helios.addon.ShaderPack;
-import engine.helios.rendering.HeliosRenderEngine;
-import engine.helios.rendering.RenderEngineConfig;
-import engine.helios.rendering.loop.EngineClock;
-import engine.strata.api.resource.ResourceManager;
-import engine.strata.api.resource.ResourceProvider;
+import engine.helios.rendering.addon.ShaderPack;
+import engine.helios.rendering.rendering.HeliosRenderEngine;
+import engine.helios.rendering.rendering.RenderEngineConfig;
+import engine.helios.rendering.rendering.loop.EngineClock;
 import engine.strata.core.client.backend.ClientBackEnd;
 import engine.strata.core.client.frontend.ClientFrontEnd;
-import engine.strata.core.entity.Entities;
 import engine.strata.core.input.InputSystem;
 import engine.strata.core.util.CoreLogger;
 import engine.strata.core.world.block.Block;
 import engine.strata.core.world.block.BlockMaterial;
-import engine.strata.core.world.block.Blocks;
+import engine.strata.core.registries.BlockRegistry;
 import engine.strata.core.world.render.MaterialRegistry;
 import org.apache.logging.log4j.Logger;
 
@@ -44,9 +42,6 @@ public final class StrataClient {
 
     private static final Logger LOG = CoreLogger.get(StrataClient.class);
 
-    private static final int TICKS_PER_SECOND = 60;
-    private static final long WORLD_SEED = 20260704L;
-
     private static StrataClient instance;
 
     private final HeliosRenderEngine engine;
@@ -55,7 +50,7 @@ public final class StrataClient {
     private final ClientBackEnd backEnd;
     private final ClientFrontEnd frontEnd;
 
-    private final EngineClock clock = new EngineClock(TICKS_PER_SECOND);
+    private final EngineClock clock = new EngineClock();
 
     // ===============================================================
     // Construction
@@ -77,9 +72,8 @@ public final class StrataClient {
         this.materials = new MaterialRegistry();
         bakeMaterials();
 
-        this.backEnd = new ClientBackEnd(input, materials, WORLD_SEED);
+        this.backEnd = new ClientBackEnd(input, materials, System.currentTimeMillis());
         this.frontEnd = new ClientFrontEnd(engine, input, backEnd.getWorld());
-        this.frontEnd.focusOn(backEnd.getPlayer());
 
         LOG.info("[StrataClient] - Init - Client constructed");
     }
@@ -98,8 +92,8 @@ public final class StrataClient {
      */
     private void bakeMaterials() {
         engine.useShaderPack(ShaderPack.DEFAULT);
-        for (Block block : Blocks.all()) {
-            BlockMaterial material = block.material();
+        for (Block block : BlockRegistry.getAll()) {
+            BlockMaterial material = block.getMaterial();
             if (material == null) {
                 continue;
             }
@@ -165,8 +159,16 @@ public final class StrataClient {
         return instance;
     }
 
-    public HeliosRenderEngine getEngine() {
+    public HeliosRenderEngine getRenderEngine() {
         return engine;
+    }
+
+    public RenderSurface getRenderSurface() {
+        return engine.renderSurface();
+    }
+
+    public EngineClock getEngineClock() {
+        return clock;
     }
 
     public ClientBackEnd getBackEnd() {

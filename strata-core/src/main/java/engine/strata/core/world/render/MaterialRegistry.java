@@ -2,7 +2,7 @@ package engine.strata.core.world.render;
 
 import engine.strata.core.util.CoreLogger;
 import engine.strata.core.world.block.FaceMaterial;
-import engine.helios.rendering.HeliosRenderEngine;
+import engine.helios.rendering.rendering.HeliosRenderEngine;
 import org.apache.logging.log4j.Logger;
 
 import java.nio.ByteBuffer;

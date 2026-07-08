@@ -1,6 +1,6 @@
 package engine.strata.core.client.frontend.render;
 
-import engine.helios.rendering.frame.DrawList;
+import engine.helios.rendering.rendering.frame.DrawList;
 import engine.strata.core.util.CoreLogger;
 import org.apache.logging.log4j.Logger;
 

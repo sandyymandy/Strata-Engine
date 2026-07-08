@@ -1,6 +1,6 @@
 package engine.strata.core.client.frontend;
 
-import engine.helios.rendering.HeliosRenderEngine;
+import engine.helios.rendering.rendering.HeliosRenderEngine;
 import engine.strata.core.client.frontend.render.Camera;
 import engine.strata.core.client.frontend.render.MasterRenderer;
 import engine.strata.core.entity.entities.PlayerEntity;
@@ -50,19 +50,6 @@ public final class ClientFrontEnd {
     }
 
     // ===============================================================
-    // Focus
-    // ===============================================================
-
-    /**
-     * Points the camera at the player entity.
-     *
-     * @param player the player to follow.
-     */
-    public void focusOn(PlayerEntity player) {
-        camera.setFocus(player);
-    }
-
-    // ===============================================================
     // Frame
     // ===============================================================
 
@@ -85,7 +72,6 @@ public final class ClientFrontEnd {
 
         if (input.isCursorCaptured() && camera.getFocusedEntity() instanceof PlayerEntity player) {
             input.consumeMouseDelta(mouseDelta);
-            player.applyLook(mouseDelta[0], mouseDelta[1], MOUSE_SENSITIVITY);
         } else {
             input.consumeMouseDelta(mouseDelta);
         }
