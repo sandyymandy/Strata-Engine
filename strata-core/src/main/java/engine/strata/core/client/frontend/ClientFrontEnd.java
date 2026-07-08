@@ -35,7 +35,8 @@ public final class ClientFrontEnd {
     private final Camera camera;
     private final MasterRenderer masterRenderer;
 
-    private final float[] mouseDelta = new float[2];
+    private PlayerEntity focusedPlayer;
+
 
     // ===============================================================
     // Construction
@@ -47,6 +48,21 @@ public final class ClientFrontEnd {
         this.camera = new Camera();
         this.masterRenderer = new MasterRenderer(engine, camera, world);
         LOG.info("[ClientFrontEnd] - Init - Client frontend initialized");
+    }
+
+    // ===============================================================
+    // Focus
+    // ===============================================================
+
+    /**
+     * Sets the entity the camera follows. Must be called before the first frame
+     * so the camera has a subject to derive its view from; without it the camera
+     * matrices never leave identity and nothing is visible.
+     *
+     * @param player the player to follow.
+     */
+    public void focusOn(PlayerEntity player) {
+        this.focusedPlayer = player;
     }
 
     // ===============================================================
@@ -70,10 +86,13 @@ public final class ClientFrontEnd {
     public void render(float partialTicks, float deltaSeconds) {
         input.update();
 
-        if (input.isCursorCaptured() && camera.getFocusedEntity() instanceof PlayerEntity player) {
-            input.consumeMouseDelta(mouseDelta);
-        } else {
-            input.consumeMouseDelta(mouseDelta);
+        /*
+         * Drive the camera from the focused player every frame. This builds the
+         * view and projection matrices (and the frustum) and applies mouse-look;
+         * without it the camera stays at identity and the world is off-screen.
+         */
+        if (focusedPlayer != null) {
+            camera.update(focusedPlayer, engine.renderSurface(), partialTicks, false);
         }
 
         masterRenderer.render(partialTicks, deltaSeconds);

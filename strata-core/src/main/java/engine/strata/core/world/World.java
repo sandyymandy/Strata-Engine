@@ -55,7 +55,7 @@ public final class World {
     private final ChunkGenerator chunkGenerator;
     private final ChunkMeshBuilder chunkMeshBuilder;
     private final MaterialRegistry materials;
-    private PhysicsManager physicsManager;
+//    private PhysicsManager physicsManager;
 
     private final long seed;
     private final String worldName;
@@ -88,7 +88,7 @@ public final class World {
         this.chunkGenerator = new ChunkGenerator(chunkManager, seed);
         this.chunkMeshBuilder = new ChunkMeshBuilder(chunkManager, materials);
 
-        this.physicsManager = new PhysicsManager(this);
+//        this.physicsManager = new PhysicsManager(this);
 
         LOG.info("Creating world '{}' with seed {}", worldName, seed);
     }
@@ -118,7 +118,7 @@ public final class World {
         requestDirtyMeshes();
 
         // Tick physics (will automatically pause physics for entities in unloaded chunks)
-        physicsManager.tick();
+//        physicsManager.tick();
     }
 
     // ===============================================================
@@ -257,7 +257,7 @@ public final class World {
         entities.put(id, entity);
         updateEntityList();
 
-        physicsManager.registerRigidBody(entity);
+//        physicsManager.registerRigidBody(entity);
 
         LOG.debug("Added entity {} with ID {}", entity.getClass().getSimpleName(), id);
     }
@@ -266,7 +266,7 @@ public final class World {
         Entity removed = entities.remove(id);
         if (removed != null) {
 
-            physicsManager.unregisterRigidBody(removed);
+//            physicsManager.unregisterRigidBody(removed);
 
             updateEntityList();
             LOG.debug("Removed entity {} with ID {}", removed.getClass().getSimpleName(), id);
@@ -343,14 +343,14 @@ public final class World {
 
         chunkGenerator.stop();
         chunkMeshBuilder.stop();
-        physicsManager.clear();
+//        physicsManager.clear();
 
         clear();
         LOG.info("[World] - Shutdown - World '{}' shut down", worldName);
     }
 
-    public PhysicsManager getPhysicsManager() {
-        return physicsManager;
-    }
+//    public PhysicsManager getPhysicsManager() {
+//        return physicsManager;
+//    }
 
 }

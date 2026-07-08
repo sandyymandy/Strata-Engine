@@ -74,6 +74,7 @@ public final class StrataClient {
 
         this.backEnd = new ClientBackEnd(input, materials, System.currentTimeMillis());
         this.frontEnd = new ClientFrontEnd(engine, input, backEnd.getWorld());
+        this.frontEnd.focusOn(backEnd.getPlayer());
 
         LOG.info("[StrataClient] - Init - Client constructed");
     }

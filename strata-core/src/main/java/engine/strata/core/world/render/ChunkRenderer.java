@@ -1,8 +1,12 @@
 package engine.strata.core.world.render;
 
+import engine.strata.core.client.frontend.render.Camera;
 import engine.strata.core.util.CoreLogger;
+import engine.strata.core.util.Vec3d;
+import engine.strata.core.world.chunk.Chunk;
 import engine.strata.core.world.chunk.ChunkManager;
 import engine.strata.core.world.chunk.ChunkPos;
+import engine.strata.core.world.chunk.Region;
 import engine.strata.core.world.chunk.SubChunk;
 import engine.strata.core.world.mesh.ChunkMeshBuilder;
 import engine.strata.core.world.mesh.ChunkMeshData;
@@ -48,6 +52,7 @@ public final class ChunkRenderer {
     private final ChunkManager chunkManager;
     private final ChunkMeshBuilder meshBuilder;
     private final HeliosRenderEngine engine;
+    private final Camera camera;
 
     private final Map<ChunkPos, GpuMesh> meshes = new HashMap<>();
 
@@ -74,16 +79,18 @@ public final class ChunkRenderer {
             new Vector4f(0.0f, 0.0f, 0.0f, 0.0f), 0.0f);
 
     private int chunksRendered = 0;
+    private int chunksCulled = 0;
 
     // ===============================================================
     // Construction
     // ===============================================================
 
     public ChunkRenderer(ChunkManager chunkManager, ChunkMeshBuilder meshBuilder,
-                         HeliosRenderEngine engine) {
+                         HeliosRenderEngine engine, Camera camera) {
         this.chunkManager = chunkManager;
         this.meshBuilder = meshBuilder;
         this.engine = engine;
+        this.camera = camera;
     }
 
     // ===============================================================
@@ -157,17 +164,59 @@ public final class ChunkRenderer {
      *
      * @param draws the frame draw list to populate.
      */
+    /**
+     * Submits the visible chunk meshes to the draw list, culling in two phases so
+     * only geometry inside the view frustum is drawn.
+     *
+     * <p>Broad phase: {@link ChunkManager#getVisibleRegions} drops whole regions
+     * beyond the render distance with a cheap per-region distance test. Narrow
+     * phase: each chunk in a surviving region is tested against the camera frustum
+     * using its world-space bounding box, so chunks outside the view cone are
+     * skipped even when their region is close. Only chunks that pass and have an
+     * uploaded mesh contribute a draw, each positioned by a per-chunk translation.
+     *
+     * @param draws the frame draw list to populate.
+     */
     public void submit(DrawList draws) {
         chunksRendered = 0;
+        chunksCulled = 0;
+
+        Vec3d camPos = camera.getPos();
+        float camX = (float) camPos.getX();
+        float camY = (float) camPos.getY();
+        float camZ = (float) camPos.getZ();
+
+        // Broad-phase distance bound in blocks: the loaded render radius plus one
+        // region of margin so edge regions are not popped prematurely.
+        float maxDistance = chunkManager.renderDistance() * (float) SubChunk.SIZE
+                + Region.BLOCK_SIZE;
+
         Matrix4f transform = new Matrix4f();
-        for (Map.Entry<ChunkPos, GpuMesh> entry : meshes.entrySet()) {
-            ChunkPos pos = entry.getKey();
-            transform.identity().setTranslation(
-                    pos.x() * (float) SubChunk.SIZE,
-                    0.0f,
-                    pos.z() * (float) SubChunk.SIZE);
-            draws.draw(entry.getValue(), chunkMaterial, transform);
-            chunksRendered++;
+
+        for (Region region : chunkManager.getVisibleRegions(camX, camY, camZ, maxDistance)) {
+            for (Chunk chunk : region.getChunks()) {
+                GpuMesh mesh = meshes.get(new ChunkPos(chunk.getChunkX(), chunk.getChunkZ()));
+                if (mesh == null) {
+                    continue;
+                }
+
+                float minX = chunk.getChunkX() * (float) SubChunk.SIZE;
+                float minZ = chunk.getChunkZ() * (float) SubChunk.SIZE;
+                int[] yRange = chunk.getYRange();
+
+                // Per-chunk frustum test against the chunk's world AABB. A null
+                // range means the column has no subchunks (nothing to bound), so
+                // fall through and let the draw happen rather than risk a skip.
+                if (yRange != null && !camera.isAabbVisible(minX, yRange[0], minZ,
+                        minX + SubChunk.SIZE, yRange[1], minZ + SubChunk.SIZE)) {
+                    chunksCulled++;
+                    continue;
+                }
+
+                transform.identity().setTranslation(minX, 0.0f, minZ);
+                draws.draw(mesh, chunkMaterial, transform);
+                chunksRendered++;
+            }
         }
     }
 
@@ -177,6 +226,11 @@ public final class ChunkRenderer {
 
     public int chunksRendered() {
         return chunksRendered;
+    }
+
+    /** @return the number of chunks skipped by frustum/distance culling last frame. */
+    public int chunksCulled() {
+        return chunksCulled;
     }
 
     public int uploadedMeshCount() {

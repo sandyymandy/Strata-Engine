@@ -196,8 +196,19 @@ public final class ChunkManager {
         return toUnload;
     }
 
-    public synchronized List<Region> getVisibleRegions(float camX, float camY, float camZ,
-                                                       float maxDistance) {
+    /**
+     * Collects the regions within the given distance of the camera for the render
+     * thread's broad-phase cull.
+     *
+     * <p>Deliberately not {@code synchronized}: it is called every frame on the
+     * render thread and must never block on the generation thread, which holds the
+     * manager's monitor while creating chunks. The backing {@code regions} map is a
+     * {@link ConcurrentHashMap}, so iterating its values here is safe and
+     * weakly-consistent &mdash; a region added or removed during iteration simply
+     * appears or disappears a frame later, which is invisible in practice.
+     */
+    public List<Region> getVisibleRegions(float camX, float camY, float camZ,
+                                          float maxDistance) {
         List<Region> visible = new ArrayList<>();
         for (Region r : regions.values()) {
             if (r.isVisible(camX, camY, camZ, maxDistance)) visible.add(r);

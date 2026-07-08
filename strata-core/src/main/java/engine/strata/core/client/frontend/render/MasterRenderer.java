@@ -48,7 +48,7 @@ public final class MasterRenderer {
         this.engine = engine;
         this.camera = camera;
         this.chunkRenderer = new ChunkRenderer(
-                world.getChunkManager(), world.getChunkMeshBuilder(), engine);
+                world.getChunkManager(), world.getChunkMeshBuilder(), engine, camera);
 
         configureLighting();
         buildPipeline();

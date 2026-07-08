@@ -2,7 +2,6 @@ package engine.strata.core.client.frontend.render;
 
 import engine.helios.physics.AABB;
 import engine.helios.rendering.backend.RenderSurface;
-import engine.helios.rendering.window.Window;
 import engine.strata.core.client.StrataClient;
 import engine.strata.core.entity.Entity;
 import engine.strata.core.util.Vec3d;
@@ -65,7 +64,7 @@ public class Camera {
      * Updates the camera based on an entity (the Player).
      * @param partialTick The progress between game ticks (0.0 to 1.0)
      */
-    public void update(Entity focusedEntity, Window window, float partialTick, boolean thirdPerson) {
+    public void update(Entity focusedEntity, RenderSurface window, float partialTick, boolean thirdPerson) {
         this.focusedEntity = focusedEntity;
 
         double x = lerp(partialTick, focusedEntity.prevX, focusedEntity.getPosition().getX());
@@ -154,11 +153,22 @@ public class Camera {
         this.pos.add(offset);
     }
 
-    private void updateMatrices(Window window) {
+    private void updateMatrices(RenderSurface window) {
         // 1. Projection Matrix (Perspective)
         float fov = (float) Math.toRadians(this.fov);
         float aspectRatio = (float) window.framebufferWidth() / window.framebufferHeight();
-        projectionMatrix.setPerspective(fov, aspectRatio, Z_NEAR, Z_FAR);
+
+        /*
+         * Vulkan-correct projection. Two differences from the OpenGL default:
+         *  - zZeroToOne = true builds a [0,1] depth range (Vulkan) instead of the
+         *    OpenGL [-1,1]; feeding [-1,1] depth into this pipeline makes geometry
+         *    fail the depth test and nothing renders (a gray screen).
+         *  - The Y axis is flipped (m11 negated) because Vulkan's clip-space Y
+         *    points down relative to OpenGL, so without this the world renders
+         *    upside down.
+         */
+        projectionMatrix.setPerspective(fov, aspectRatio, Z_NEAR, Z_FAR, true);
+        projectionMatrix.m11(projectionMatrix.m11() * -1.0f);
 
         // View Matrix
         viewMatrix.identity()

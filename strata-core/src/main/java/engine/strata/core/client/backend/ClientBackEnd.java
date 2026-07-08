@@ -48,7 +48,7 @@ public final class ClientBackEnd {
     public ClientBackEnd(InputSystem input, MaterialRegistry materials, long seed) {
         this.input = input;
         this.world = new World("World", seed, materials);
-        this.player = (PlayerEntity) world.spawnEntity(EntityRegistry.PLAYER, new Vec3d(0, 200, 0));
+        this.player = (PlayerEntity) world.spawnEntity(EntityRegistry.PLAYER, new Vec3d(0, 90, 0));
         LOG.info("[ClientBackEnd] - Init - World and player created");
     }
 
