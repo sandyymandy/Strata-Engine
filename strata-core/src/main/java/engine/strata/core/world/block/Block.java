@@ -23,7 +23,8 @@ import engine.strata.core.registries.BlockRegistry;
 public final class Block {
 
     private final Identifier id;
-    private final BlockMaterial material;
+    private final Identifier modelId;
+    private BlockMaterial material;
     private final boolean fullBlock;
     private final boolean collidable;
 
@@ -34,7 +35,23 @@ public final class Block {
     // ===============================================================
 
     public Block(Identifier id, BlockMaterial material, boolean fullBlock, boolean collidable) {
+        this(id, null, material, fullBlock, collidable);
+    }
+
+    /**
+     * @param id         the block identifier.
+     * @param modelId    the JSON model identifier, or {@code null} to default to
+     *                   {@code id} (so {@code strata:stone} loads
+     *                   {@code assets/strata/models/block/stone.json}).
+     * @param material   the initial material, usually {@code null} until models
+     *                   are resolved at bake time.
+     * @param fullBlock  whether the block occludes neighbour faces.
+     * @param collidable whether the block participates in collision.
+     */
+    public Block(Identifier id, Identifier modelId, BlockMaterial material,
+                 boolean fullBlock, boolean collidable) {
         this.id = id;
+        this.modelId = modelId;
         this.material = material;
         this.fullBlock = fullBlock;
         this.collidable = collidable;
@@ -77,10 +94,28 @@ public final class Block {
 
     /**
      * @return the per-face material assignment for this block, or {@code null}
-     *         for non-rendered blocks such as air.
+     *         for non-rendered blocks such as air, or before models are resolved.
      */
     public BlockMaterial getMaterial() {
         return material;
+    }
+
+    /**
+     * @return the model identifier for this block, defaulting to the block's own
+     *         id so {@code strata:stone} resolves {@code stone.json}.
+     */
+    public Identifier getModelId() {
+        return modelId != null ? modelId : id;
+    }
+
+    /**
+     * Assigns the per-face material resolved from this block's model. Called once
+     * during material baking, after the resource system is available.
+     *
+     * @param material the resolved material.
+     */
+    public void setMaterial(BlockMaterial material) {
+        this.material = material;
     }
 
     /** @return {@code true} if this block occludes neighbour faces (culling). */

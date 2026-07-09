@@ -4,6 +4,7 @@ import engine.strata.core.entity.Entity;
 import engine.strata.core.entity.util.EntityKey;
 import engine.strata.core.input.Keybinds;
 import engine.strata.core.util.BlockPos;
+import engine.strata.core.util.Vec3d;
 import engine.strata.core.util.math.BlockRaycast;
 import engine.strata.core.world.World;
 
@@ -82,7 +83,7 @@ public class PlayerEntity extends Entity {
     // ── Movement ──────────────────────────────────────────────────────────────
 
     private void handleMovement() {
-//        setNoClip(true);
+        setNoClip(true); // TEMP: physics disabled — free-fly so the world stays navigable
         float forward = 0;
         float strafe = 0;
         float vertical = 0;
@@ -109,9 +110,33 @@ public class PlayerEntity extends Entity {
 
         // Apply movement based on mode
         if (noClip) {
-            // Flying mode - move in 3D direction of camera
+            /*
+             * TEMP: physics disabled. The physics manager used to integrate
+             * velocity into position, so with it off we move the position
+             * directly here for free-fly inspection. Direction is derived from
+             * the head yaw; vertical is straight up/down.
+             */
             if (forward != 0 || strafe != 0 || vertical != 0) {
-                moveRelative(forward, strafe, speed);
+                double yawRad = Math.toRadians(getHeadYaw());
+                double forwardX = Math.sin(-yawRad);
+                double forwardZ = Math.cos(-yawRad);
+                double rightX = Math.cos(yawRad);
+                double rightZ = Math.sin(yawRad);
+
+                double dirX = forwardX * forward + rightX * strafe;
+                double dirZ = forwardZ * forward + rightZ * strafe;
+                double len = Math.sqrt(dirX * dirX + dirZ * dirZ);
+                if (len > 0.01) {
+                    dirX /= len;
+                    dirZ /= len;
+                }
+
+                double step = speed * (1.0 / 20.0); // blocks per tick at 20 TPS
+                Vec3d p = getPosition();
+                getPosition().set(
+                        p.getX() + dirX * step,
+                        p.getY() + vertical * step,
+                        p.getZ() + dirZ * step);
             }
         } else {
             // Ground mode - horizontal movement only

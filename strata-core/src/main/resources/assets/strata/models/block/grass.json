@@ -1,0 +1,8 @@
+{
+  "parent": "strata:cube_bottom_top",
+  "textures": {
+    "top":    "strata:textures/blocks/grass_top.png",
+    "side":   "strata:textures/blocks/grass_side",
+    "bottom": "strata:textures/blocks/dirt"
+  }
+}

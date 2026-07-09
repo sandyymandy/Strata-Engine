@@ -93,6 +93,12 @@ public final class StrataClient {
      */
     private void bakeMaterials() {
         engine.useShaderPack(ShaderPack.DEFAULT);
+
+        // Resolve every block's JSON model into its per-face PBR material first,
+        // now that the resource system is installed. This fills in the material
+        // each block exposes to the mesher below.
+        BlockRegistry.resolveModels(new engine.strata.core.world.block.model.BlockModelLoader());
+
         for (Block block : BlockRegistry.getAll()) {
             BlockMaterial material = block.getMaterial();
             if (material == null) {

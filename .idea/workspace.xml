@@ -4,16 +4,23 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="Refactored the code base to match the old engine.">
+    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="Fixed the region system.">
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModel.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModelLoader.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModelMaterial.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/cube_all.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/cube_bottom_top.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/dirt.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/grass.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/stone.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/stone_brick.json" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/build.gradle" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/build.gradle" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/StrataClient.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/StrataClient.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/backend/ClientBackEnd.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/backend/ClientBackEnd.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/frontend/ClientFrontEnd.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/frontend/ClientFrontEnd.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/frontend/render/Camera.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/frontend/render/Camera.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/frontend/render/MasterRenderer.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/frontend/render/MasterRenderer.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/entity/entities/PlayerEntity.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/entity/entities/PlayerEntity.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/registries/BlockRegistry.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/registries/BlockRegistry.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/World.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/World.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/chunk/ChunkManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/chunk/ChunkManager.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/render/ChunkRenderer.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/render/ChunkRenderer.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/Block.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/Block.java" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -404,7 +411,15 @@
       <option name="project" value="LOCAL" />
       <updated>1783502783468</updated>
     </task>
-    <option name="localTasksCounter" value="21" />
+    <task id="LOCAL-00021" summary="Fixed the region system.">
+      <option name="closed" value="true" />
+      <created>1783520536270</created>
+      <option name="number" value="00021" />
+      <option name="presentableId" value="LOCAL-00021" />
+      <option name="project" value="LOCAL" />
+      <updated>1783520536270</updated>
+    </task>
+    <option name="localTasksCounter" value="22" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -439,6 +454,7 @@
     <MESSAGE value="Tried fixing Mixins." />
     <MESSAGE value="Removed the getMaxCompatibilityLevel() from StrataMixinService." />
     <MESSAGE value="Refactored the code base to match the old engine." />
-    <option name="LAST_COMMIT_MESSAGE" value="Refactored the code base to match the old engine." />
+    <MESSAGE value="Fixed the region system." />
+    <option name="LAST_COMMIT_MESSAGE" value="Fixed the region system." />
   </component>
 </project>

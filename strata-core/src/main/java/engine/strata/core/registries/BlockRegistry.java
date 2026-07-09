@@ -4,8 +4,6 @@ import engine.strata.api.registry.Identifier;
 import engine.strata.api.registry.Registry;
 import engine.strata.core.util.CoreLogger;
 import engine.strata.core.world.block.Block;
-import engine.strata.core.world.block.BlockMaterial;
-import engine.strata.core.world.block.FaceMaterial;
 import org.apache.logging.log4j.Logger;
 
 import java.util.ArrayList;
@@ -39,81 +37,78 @@ public final class BlockRegistry {
      */
     private static final List<Block> BY_NUMERIC_ID = new ArrayList<>();
 
-    private static final Logger LOG = CoreLogger.get(EntityRegistry.class);
-
-    // ===============================================================
-    // Face Materials
-    // ===============================================================
-
-    /**
-     * Builds a block-texture identifier under the {@code textures/blocks} asset
-     * path. An identifier {@code strata:textures/blocks/stone} resolves to
-     * {@code assets/strata/textures/blocks/stone.png} through the bindless
-     * texture table's {@code assets} root.
-     */
-    private static Identifier tex(String block) {
-        return Identifier.of(Identifier.ENGINE_NAMESPACE, "textures/blocks/" + block);
-    }
-
-    private static final FaceMaterial STONE_MAT = new FaceMaterial.Builder(tex("stone"))
-            .roughness(FaceMaterial.Channel.constant(0.85f))
-            .build();
-
-    private static final FaceMaterial DIRT_MAT = new FaceMaterial.Builder(tex("dirt"))
-            .roughness(FaceMaterial.Channel.constant(0.95f))
-            .build();
-
-    private static final FaceMaterial GRASS_TOP_MAT = new FaceMaterial.Builder(tex("grass_top"))
-            .roughness(FaceMaterial.Channel.constant(0.90f))
-            .build();
-
-    private static final FaceMaterial GRASS_SIDE_MAT = new FaceMaterial.Builder(tex("grass_side"))
-            .roughness(FaceMaterial.Channel.constant(0.90f))
-            .build();
-
-    private static final FaceMaterial STONE_BRICK_MAT = new FaceMaterial.Builder(tex("stone_brick"))
-            .roughness(FaceMaterial.Channel.constant(0.80f))
-            .build();
+    private static final Logger LOG = CoreLogger.get(BlockRegistry.class);
 
     // ===============================================================
     // Built-in Blocks
     // ===============================================================
 
+    /*
+     * Blocks no longer hardcode face materials. Each block names a JSON model
+     * (defaulting to its own id), resolved to a per-face PBR BlockMaterial during
+     * material baking via BlockModelMaterial. A block registered as strata:stone
+     * loads assets/strata/models/block/stone.json; grass uses the cube_bottom_top
+     * archetype so its top, sides, and bottom differ.
+     */
+
     /** Empty space. Numeric id {@code 0}; never meshed or collided. */
-    public static final Block AIR = register("air", null, false, false);
+    public static final Block AIR = registerModelless("air", false, false);
 
-    public static final Block STONE = register(
-            "stone", BlockMaterial.uniform(STONE_MAT), true, true);
+    public static final Block STONE = register("stone", true, true);
 
-    public static final Block DIRT = register(
-            "dirt", BlockMaterial.uniform(DIRT_MAT), true, true);
+    public static final Block DIRT = register("dirt", true, true);
 
-    public static final Block GRASS = register(
-            "grass", BlockMaterial.topSideBottom(GRASS_TOP_MAT, GRASS_SIDE_MAT, DIRT_MAT), true, true);
+    public static final Block GRASS = register("grass", true, true);
 
-    public static final Block STONE_BRICK = register(
-            "stone_brick", BlockMaterial.uniform(STONE_BRICK_MAT), true, true);
+    public static final Block STONE_BRICK = register("stone_brick", true, true);
 
     // ===============================================================
     // Registration
     // ===============================================================
 
-    private static Block register(String path, BlockMaterial material,
-                                  boolean fullBlock, boolean collidable) {
+    /**
+     * Registers a rendered block whose material is resolved from its JSON model
+     * during baking. The material is left {@code null} here and filled in later
+     * by {@link #resolveModels}.
+     */
+    private static Block register(String path, boolean fullBlock, boolean collidable) {
         Identifier id = Identifier.of(Identifier.ENGINE_NAMESPACE, path);
-        Block block = new Block(id, material, fullBlock, collidable);
+        Block block = new Block(id, null, null, fullBlock, collidable);
+        return finishRegister(id, block);
+    }
 
-        // 1. Compute and assign the low-overhead primitive tracker ID
+    /** Registers a non-rendered block (no model, no material), such as air. */
+    private static Block registerModelless(String path, boolean fullBlock, boolean collidable) {
+        Identifier id = Identifier.of(Identifier.ENGINE_NAMESPACE, path);
+        Block block = new Block(id, null, fullBlock, collidable);
+        return finishRegister(id, block);
+    }
+
+    private static Block finishRegister(Identifier id, Block block) {
         short numericId = (short) BY_NUMERIC_ID.size();
         block.assignNumericId(numericId);
         BY_NUMERIC_ID.add(block);
-
-        // 2. Publish instance data securely to the static global registration layer
         return Registry.register(Registries.BLOCK, id, block);
     }
 
-    public static void registerBlocks() {
-        LOG.info("Registering Entities");
+    /**
+     * Resolves every registered block's model into a per-face PBR material and
+     * assigns it. Called once during boot after the resource system is installed
+     * and before any material is baked or chunk meshed. Air and other modelless
+     * blocks are skipped.
+     *
+     * @param loader the block-model loader.
+     */
+    public static void resolveModels(engine.strata.core.world.block.model.BlockModelLoader loader) {
+        for (Block block : BY_NUMERIC_ID) {
+            if (block == AIR) {
+                continue;
+            }
+            var model = loader.loadModel(block.getModelId());
+            block.setMaterial(
+                    engine.strata.core.world.block.model.BlockModelMaterial.fromModel(model));
+        }
+        LOG.info("[BlockRegistry] - Models - Resolved materials for {} blocks", BY_NUMERIC_ID.size());
     }
 
     // ===============================================================

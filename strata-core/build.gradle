@@ -63,6 +63,9 @@ dependencies {
     // JOML — math types (Matrix4f, Vector3f/4f) used throughout Helios
     api "org.joml:joml:$jomlVersion"
 
+    // Gson — parses block model JSON assets in BlockModelLoader.
+    implementation 'com.google.code.gson:gson:2.10.1'
+
     // Log4j2 runtime binding for the developer run. In a full boot the Loader
     // supplies the concrete Log4j2 core; the standalone DevLauncher needs its
     // own so logging resolves instead of falling back to the SimpleLogger.
