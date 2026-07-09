@@ -4,23 +4,16 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="Fixed the region system.">
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModel.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModelLoader.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModelMaterial.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/cube_all.json" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/cube_bottom_top.json" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/dirt.json" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/grass.json" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/stone.json" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/stone_brick.json" afterDir="false" />
+    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="Started working on the block model system.">
+      <change beforePath="$PROJECT_DIR$/.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/.gitignore" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/build.gradle" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/build.gradle" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/StrataClient.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/StrataClient.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/entity/entities/PlayerEntity.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/entity/entities/PlayerEntity.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/registries/BlockRegistry.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/registries/BlockRegistry.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/World.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/World.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/Block.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/Block.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModel.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModel.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModelLoader.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModelLoader.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModelMaterial.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModelMaterial.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/dirt.json" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/dirt.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/grass.json" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/grass.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/stone.json" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/stone.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/stone_brick.json" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/stone_brick.json" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -419,7 +412,15 @@
       <option name="project" value="LOCAL" />
       <updated>1783520536270</updated>
     </task>
-    <option name="localTasksCounter" value="22" />
+    <task id="LOCAL-00022" summary="Started working on the block model system.">
+      <option name="closed" value="true" />
+      <created>1783564620675</created>
+      <option name="number" value="00022" />
+      <option name="presentableId" value="LOCAL-00022" />
+      <option name="project" value="LOCAL" />
+      <updated>1783564620675</updated>
+    </task>
+    <option name="localTasksCounter" value="23" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -455,6 +456,7 @@
     <MESSAGE value="Removed the getMaxCompatibilityLevel() from StrataMixinService." />
     <MESSAGE value="Refactored the code base to match the old engine." />
     <MESSAGE value="Fixed the region system." />
-    <option name="LAST_COMMIT_MESSAGE" value="Fixed the region system." />
+    <MESSAGE value="Started working on the block model system." />
+    <option name="LAST_COMMIT_MESSAGE" value="Started working on the block model system." />
   </component>
 </project>

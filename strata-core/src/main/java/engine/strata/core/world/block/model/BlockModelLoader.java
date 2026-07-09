@@ -4,63 +4,73 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import engine.strata.api.registry.Identifier;
 import engine.strata.api.resource.ResourceManager;
 import engine.strata.api.resource.ResourceProvider;
-import engine.strata.api.registry.Identifier;
-import org.joml.Vector3f;
 import engine.strata.core.util.CoreLogger;
+import engine.strata.core.world.block.FaceMaterial;
 import org.apache.logging.log4j.Logger;
+import org.joml.Vector3f;
 
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
+
+// ===============================================================
+// BlockModelLoader
+// ===============================================================
 
 /**
  * Loads, caches, and resolves block models from JSON assets.
  *
+ * <h3>Material variable format</h3>
+ * Each entry in the {@code "textures"} object is now a PBR material
+ * definition that maps directly to a {@link FaceMaterial}:
+ *
+ * <pre>
+ * "textures": {
+ *   "top": {
+ *     "albedo":    "strata:textures/blocks/grass_top",
+ *     "roughness": 0.3,
+ *     "metallic":  0.0,
+ *     "normals":   "strata:textures/blocks/grass_top_n",
+ *     "ao":        "strata:textures/blocks/grass_top_ao",
+ *     "emission":  "strata:textures/blocks/grass_top_e"
+ *   },
+ *   "bottom": { "albedo": "strata:textures/blocks/dirt" }
+ * }
+ * </pre>
+ *
+ * Omitting a channel sets its factor to {@code 0.0}. A plain string value
+ * ({@code "all": "strata:textures/blocks/stone"}) is accepted for backwards
+ * compatibility with archetype parents and produces an albedo-only material.
+ * Alias references ({@code "particle": "#top"}) work as before.
+ *
  * <h3>Load priority</h3>
- * For every identifier the loader first tries to read the corresponding JSON
- * file from the asset pack ({@code assets/{namespace}/models/block/{path}.json}).
- * Only when that file does not exist does it fall back to the code-generated
- * built-in models.  This means your own {@code cube.json}, {@code cube_all.json},
- * etc. always take precedence over anything hard-coded here.
+ * For every identifier the loader first tries the resource manager (addon
+ * packs), then falls back to the context class loader (covers core's own
+ * built-in assets in both dev and production without manifest changes).
  *
- * <h3>Asset path convention</h3>
- * Model identifier {@code strata:cube_all} maps to:
- * {@code assets/strata/models/block/cube_all.json}
- *
- * <h3>Parent reference path stripping</h3>
- * {@code block/}, {@code blocks/}, and {@code item/} directory prefixes are
- * stripped from parent references so {@code "parent": "strata:cube"} and
- * {@code "parent": "strata:block/cube"} both resolve identically.
- *
- * <h3>Built-in fallbacks</h3>
- * Code-generated models are used only when no JSON file is found:
- * <ul>
- *   <li>{@code strata:cube}            — six individually-named face variables</li>
- *   <li>{@code strata:cube_all}        — all faces use {@code #all}</li>
- *   <li>{@code strata:cube_bottom_top} — top/bottom distinct, sides share {@code #side}</li>
- *   <li>{@code strata:air}             — no elements</li>
- * </ul>
+ * <h3>Built-in archetype fallbacks</h3>
+ * Code-generated archetypes are used when no JSON file is found:
+ * {@code strata:cube}, {@code strata:cube_all}, {@code strata:cube_bottom_top},
+ * {@code strata:air}.
  */
 public class BlockModelLoader {
 
     private static final Logger LOGGER = CoreLogger.get(BlockModelLoader.class);
 
-    /** Raw (unresolved) models keyed by identifier. */
     private final Map<Identifier, BlockModel> modelCache    = new HashMap<>();
-
-    /** Fully resolved models (ready for rendering). */
     private final Map<Identifier, BlockModel> resolvedCache = new HashMap<>();
 
-    // ── Public API ────────────────────────────────────────────────────────────
+    // ===============================================================
+    // Public API
+    // ===============================================================
 
-    /**
-     * Returns the resolved model for the given identifier.
-     * Loads + resolves on first call; subsequent calls return the cached result.
-     */
+    /** Returns the resolved model for the given identifier, loading it on first call. */
     public BlockModel loadModel(Identifier modelId) {
         BlockModel cached = resolvedCache.get(modelId);
         if (cached != null) return cached;
@@ -75,72 +85,45 @@ public class BlockModelLoader {
     public void clearCache() {
         modelCache.clear();
         resolvedCache.clear();
-        LOGGER.info("Cleared block model cache");
-    }
-
-    /**
-     * Opens a resource under the {@code assets} root by identifier, returning
-     * {@code null} when it is absent so the caller can fall through to the
-     * built-in archetypes. Bridges the loader onto the engine's
-     * {@link ResourceManager}.
-     */
-    private static InputStream openResource(Identifier fileId) {
-        ResourceManager resources = ResourceProvider.resourceManager();
-        if (resources == null) {
-            return null;
-        }
-        try {
-            return resources.getResource("assets", fileId).orElse(null);
-        } catch (Exception e) {
-            return null;
-        }
+        LOGGER.info("[BlockModelLoader] - Cache - Cleared.");
     }
 
     public int getCachedModelCount() { return resolvedCache.size(); }
 
-    // ── Raw loading ───────────────────────────────────────────────────────────
+    // ===============================================================
+    // Raw loading
+    // ===============================================================
 
-    /**
-     * Loads and caches the raw (unresolved) model.
-     *
-     * <p><b>Priority: disk JSON → built-in code model → missing fallback.</b>
-     *
-     * <p>The disk file is always attempted first so that asset-pack JSON files
-     * (including the archetype models like {@code cube.json}) always win over
-     * anything hard-coded in this class.
-     */
     private void loadRaw(Identifier modelId) {
-        // 1. Try loading from the asset pack on disk. The model identifier
-        //    strata:stone resolves to assets/strata/models/block/stone.json via
-        //    the resource manager's arbitrary-base lookup.
-        Identifier fileId = Identifier.of(modelId.namespace, "models/block/" + modelId.path + ".json");
+        Identifier fileId = Identifier.of(modelId.namespace,
+                "models/block/" + modelId.path + ".json");
         try (InputStream is = openResource(fileId)) {
             if (is != null) {
-                JsonObject json = JsonParser.parseReader(new InputStreamReader(is)).getAsJsonObject();
+                JsonObject json = JsonParser.parseReader(new InputStreamReader(is))
+                        .getAsJsonObject();
                 BlockModel model = parseModel(modelId, json);
                 modelCache.put(modelId, model);
-                LOGGER.debug("Loaded model from disk: {}", modelId);
+                LOGGER.debug("[BlockModelLoader] - Loaded - {} (disk)", modelId);
                 return;
             }
         } catch (Exception e) {
-            LOGGER.error("Failed to parse model JSON for {}", modelId, e);
-            // Fall through to built-in / missing fallbacks below.
+            LOGGER.error("[BlockModelLoader] - Error - Failed parsing model {}", modelId, e);
         }
 
-        // 2. No file found — try a code-generated built-in.
         BlockModel builtin = getBuiltInModel(modelId);
         if (builtin != null) {
-            LOGGER.debug("Using built-in model for: {}", modelId);
+            LOGGER.debug("[BlockModelLoader] - Loaded - {} (builtin)", modelId);
             modelCache.put(modelId, builtin);
             return;
         }
 
-        // 3. Nothing found at all — warn and store the missing-model cube.
-        LOGGER.warn("Model not found: {} — using missing-model fallback", modelId);
+        LOGGER.warn("[BlockModelLoader] - Missing - Model not found: {} — using fallback", modelId);
         modelCache.put(modelId, makeMissingModel(modelId));
     }
 
-    // ── Parsing ───────────────────────────────────────────────────────────────
+    // ===============================================================
+    // Parsing
+    // ===============================================================
 
     private BlockModel parseModel(Identifier id, JsonObject json) {
         BlockModel.Builder builder = BlockModel.builder().id(id);
@@ -152,7 +135,16 @@ public class BlockModelLoader {
         if (json.has("textures")) {
             JsonObject textures = json.getAsJsonObject("textures");
             for (Map.Entry<String, JsonElement> entry : textures.entrySet()) {
-                builder.textureRaw(entry.getKey(), entry.getValue().getAsString());
+                String name = entry.getKey();
+                JsonElement value = entry.getValue();
+
+                if (value.isJsonObject()) {
+                    // New PBR material object format
+                    builder.material(name, parseMaterial(value.getAsJsonObject()));
+                } else {
+                    // Legacy plain string: alias or albedo-only material
+                    builder.materialRaw(name, value.getAsString());
+                }
             }
         }
 
@@ -165,6 +157,77 @@ public class BlockModelLoader {
         return builder.build();
     }
 
+    /**
+     * Parses a PBR material object from a texture variable:
+     * <pre>
+     * {
+     *   "albedo":    "strata:textures/blocks/grass_top",
+     *   "roughness": 0.3,
+     *   "metallic":  0.0,
+     *   "normals":   "strata:textures/blocks/grass_top_n",
+     *   "ao":        "strata:textures/blocks/grass_top_ao",
+     *   "emission":  "strata:textures/blocks/grass_top_e"
+     * }
+     * </pre>
+     *
+     * <p>Any omitted channel defaults to a constant of {@code 0.0}.
+     * The {@code "albedo"} key is required; missing it is a loader error
+     * and the missing-texture identifier is substituted.
+     */
+    private FaceMaterial parseMaterial(JsonObject obj) {
+        Identifier albedo = obj.has("albedo")
+                ? Identifier.of(obj.get("albedo").getAsString())
+                : Identifier.ofEngine("textures/blocks/missing");
+
+        FaceMaterial.Builder builder = new FaceMaterial.Builder(albedo);
+
+        if (obj.has("roughness")) {
+            builder.roughness(parseChannel(obj.get("roughness")));
+        } else {
+            builder.roughness(FaceMaterial.Channel.constant(0.0f));
+        }
+        if (obj.has("metallic")) {
+            builder.metallic(parseChannel(obj.get("metallic")));
+        } else {
+            builder.metallic(FaceMaterial.Channel.constant(0.0f));
+        }
+        if (obj.has("normals")) {
+            builder.normal(parseChannel(obj.get("normals")));
+        } else {
+            builder.normal(FaceMaterial.Channel.constant(0.0f));
+        }
+        if (obj.has("ao")) {
+            builder.ambientOcclusion(parseChannel(obj.get("ao")));
+        } else {
+            builder.ambientOcclusion(FaceMaterial.Channel.constant(0.0f));
+        }
+        if (obj.has("emission")) {
+            builder.emissive(parseChannel(obj.get("emission")));
+        } else {
+            builder.emissive(FaceMaterial.Channel.constant(0.0f));
+        }
+
+        return builder.build();
+    }
+
+    /**
+     * Parses a single PBR channel. If the JSON element is a number it becomes a
+     * constant; if it is a string it is treated as a texture identifier.
+     */
+    private FaceMaterial.Channel parseChannel(JsonElement element) {
+        if (element.isJsonObject() || element.isJsonArray()) {
+            return FaceMaterial.Channel.constant(0.0f);
+        }
+        String raw = element.getAsString();
+        try {
+            float value = Float.parseFloat(raw);
+            return FaceMaterial.Channel.constant(value);
+        } catch (NumberFormatException ignored) {
+        }
+        // It's a string but not a number — treat as texture identifier
+        return FaceMaterial.Channel.texture(Identifier.of(raw));
+    }
+
     private BlockModel.Element parseElement(JsonObject json) {
         Vector3f from = parseVec3(json.getAsJsonArray("from"));
         Vector3f to   = parseVec3(json.getAsJsonArray("to"));
@@ -175,19 +238,20 @@ public class BlockModelLoader {
             for (Map.Entry<String, JsonElement> entry : facesJson.entrySet()) {
                 BlockModel.Face face = BlockModel.Face.fromString(entry.getKey());
                 if (face != null) {
-                    faces.put(face, parseFace(entry.getValue().getAsJsonObject()));
+                    faces.put(face, parseFaceData(entry.getValue().getAsJsonObject()));
                 }
             }
         }
         return new BlockModel.Element(from, to, faces);
     }
 
-    private BlockModel.FaceData parseFace(JsonObject json) {
-        String textureVar = json.has("texture") ? json.get("texture").getAsString() : "#missing";
+    private BlockModel.FaceData parseFaceData(JsonObject json) {
+        String matVar = json.has("texture") ? json.get("texture").getAsString() : "#missing";
 
         BlockModel.Face cullface = null;
-        if (json.has("cullface"))
+        if (json.has("cullface")) {
             cullface = BlockModel.Face.fromString(json.get("cullface").getAsString());
+        }
 
         int rotation = json.has("rotation") ? json.get("rotation").getAsInt() : 0;
 
@@ -195,21 +259,16 @@ public class BlockModelLoader {
         if (json.has("uv")) {
             JsonArray a = json.getAsJsonArray("uv");
             uv = new float[]{ a.get(0).getAsFloat(), a.get(1).getAsFloat(),
-                    a.get(2).getAsFloat(), a.get(3).getAsFloat() };
+                              a.get(2).getAsFloat(), a.get(3).getAsFloat() };
         }
 
-        return new BlockModel.FaceData(textureVar, null, cullface, rotation, uv);
+        return new BlockModel.FaceData(matVar, null, cullface, rotation, uv);
     }
 
     private Vector3f parseVec3(JsonArray a) {
         return new Vector3f(a.get(0).getAsFloat(), a.get(1).getAsFloat(), a.get(2).getAsFloat());
     }
 
-    /**
-     * Parses a model reference from JSON into a normalised {@link Identifier}.
-     * Strips leading {@code block/}, {@code blocks/}, or {@code item/} from the
-     * path component so all common formats resolve to the same identifier.
-     */
     private Identifier parseModelRef(String ref) {
         if (ref.contains(":")) {
             String[] parts = ref.split(":", 2);
@@ -225,76 +284,57 @@ public class BlockModelLoader {
         return path;
     }
 
-    // ── Resolution ────────────────────────────────────────────────────────────
+    // ===============================================================
+    // Resolution
+    // ===============================================================
 
     private BlockModel resolveModel(Identifier modelId) {
         BlockModel model = modelCache.get(modelId);
-        if (model == null) {
-            return makeMissingModel(modelId);
-        }
+        if (model == null) return makeMissingModel(modelId);
 
-        // Merge the full raw parent chain first (without resolving intermediates),
-        // then resolve once at the end.  This preserves alias maps (e.g. up->#top)
-        // that would otherwise be discarded when an intermediate parent is resolved
-        // in isolation before the child's concrete textures have been merged in.
-        BlockModel fullyMerged = getRawMerged(modelId);
-        BlockModel resolved = fullyMerged.resolveTextures();
+        BlockModel merged = getRawMerged(modelId);
+        BlockModel resolved = merged.resolveMaterials();
 
         resolvedCache.put(modelId, resolved);
         return resolved;
     }
 
-    /**
-     * Returns a raw (unresolved) model that has been merged with its full
-     * ancestor chain — child values always win.  Never puts anything in
-     * {@link #resolvedCache}; only {@link #modelCache} is used/populated.
-     */
     private BlockModel getRawMerged(Identifier modelId) {
-        if (!modelCache.containsKey(modelId)) {
-            loadRaw(modelId);
-        }
+        if (!modelCache.containsKey(modelId)) loadRaw(modelId);
         BlockModel model = modelCache.get(modelId);
         if (model == null) return makeMissingModel(modelId);
-
-        if (!model.hasParent()) {
-            return model;
-        }
-
+        if (!model.hasParent()) return model;
         BlockModel rawParent = getRawMerged(model.getParentId());
         return model.mergeWithParent(rawParent);
     }
 
-    // ── Built-in fallback models ──────────────────────────────────────────────
+    // ===============================================================
+    // Built-in archetype models
+    // ===============================================================
 
-    /**
-     * Returns a code-generated model for the given identifier, or {@code null}
-     * if no built-in exists for it.
-     *
-     * These are used only when no JSON file was found on disk.
-     */
     private BlockModel getBuiltInModel(Identifier id) {
         if (!id.namespace.equals("strata")) return null;
-
-        switch (id.path) {
-            case "cube":            return makeCube(id);
-            case "cube_all":        return makeCubeAll(id);
-            case "cube_bottom_top": return makeCubeBottomTop(id);
-            case "air":             return makeAir(id);
-            default:                return null;
-        }
+        return switch (id.path) {
+            case "cube"            -> makeCube(id);
+            case "cube_all"        -> makeCubeAll(id);
+            case "cube_bottom_top" -> makeCubeBottomTop(id);
+            case "air"             -> makeAir(id);
+            default                -> null;
+        };
     }
 
     private BlockModel makeCube(Identifier id) {
         Map<BlockModel.Face, BlockModel.FaceData> faces = new EnumMap<>(BlockModel.Face.class);
-        faces.put(BlockModel.Face.UP,    face("#up",    BlockModel.Face.UP));
-        faces.put(BlockModel.Face.DOWN,  face("#down",  BlockModel.Face.DOWN));
-        faces.put(BlockModel.Face.NORTH, face("#north", BlockModel.Face.NORTH));
-        faces.put(BlockModel.Face.SOUTH, face("#south", BlockModel.Face.SOUTH));
-        faces.put(BlockModel.Face.WEST,  face("#west",  BlockModel.Face.WEST));
-        faces.put(BlockModel.Face.EAST,  face("#east",  BlockModel.Face.EAST));
+        faces.put(BlockModel.Face.UP,    faceData("#up",    BlockModel.Face.UP));
+        faces.put(BlockModel.Face.DOWN,  faceData("#down",  BlockModel.Face.DOWN));
+        faces.put(BlockModel.Face.NORTH, faceData("#north", BlockModel.Face.NORTH));
+        faces.put(BlockModel.Face.SOUTH, faceData("#south", BlockModel.Face.SOUTH));
+        faces.put(BlockModel.Face.WEST,  faceData("#west",  BlockModel.Face.WEST));
+        faces.put(BlockModel.Face.EAST,  faceData("#east",  BlockModel.Face.EAST));
         return BlockModel.builder()
                 .id(id)
-                .addElement(new BlockModel.Element(new Vector3f(0,0,0), new Vector3f(16,16,16), faces))
+                .addElement(new BlockModel.Element(
+                        new Vector3f(0,0,0), new Vector3f(16,16,16), faces))
                 .build();
     }
 
@@ -303,22 +343,23 @@ public class BlockModelLoader {
                 .id(id)
                 .addElement(new BlockModel.Element(
                         new Vector3f(0,0,0), new Vector3f(16,16,16), allFaces("#all")))
-                .textureAlias("particle", "#all")
+                .materialAlias("particle", "#all")
                 .build();
     }
 
     private BlockModel makeCubeBottomTop(Identifier id) {
         Map<BlockModel.Face, BlockModel.FaceData> faces = new EnumMap<>(BlockModel.Face.class);
-        faces.put(BlockModel.Face.UP,    face("#top",    BlockModel.Face.UP));
-        faces.put(BlockModel.Face.DOWN,  face("#bottom", BlockModel.Face.DOWN));
-        faces.put(BlockModel.Face.NORTH, face("#side",   BlockModel.Face.NORTH));
-        faces.put(BlockModel.Face.SOUTH, face("#side",   BlockModel.Face.SOUTH));
-        faces.put(BlockModel.Face.WEST,  face("#side",   BlockModel.Face.WEST));
-        faces.put(BlockModel.Face.EAST,  face("#side",   BlockModel.Face.EAST));
+        faces.put(BlockModel.Face.UP,    faceData("#top",    BlockModel.Face.UP));
+        faces.put(BlockModel.Face.DOWN,  faceData("#bottom", BlockModel.Face.DOWN));
+        faces.put(BlockModel.Face.NORTH, faceData("#side",   BlockModel.Face.NORTH));
+        faces.put(BlockModel.Face.SOUTH, faceData("#side",   BlockModel.Face.SOUTH));
+        faces.put(BlockModel.Face.WEST,  faceData("#side",   BlockModel.Face.WEST));
+        faces.put(BlockModel.Face.EAST,  faceData("#side",   BlockModel.Face.EAST));
         return BlockModel.builder()
                 .id(id)
-                .addElement(new BlockModel.Element(new Vector3f(0,0,0), new Vector3f(16,16,16), faces))
-                .textureAlias("particle", "#side")
+                .addElement(new BlockModel.Element(
+                        new Vector3f(0,0,0), new Vector3f(16,16,16), faces))
+                .materialAlias("particle", "#side")
                 .build();
     }
 
@@ -327,27 +368,56 @@ public class BlockModelLoader {
     }
 
     private BlockModel makeMissingModel(Identifier id) {
+        Identifier missingTex = Identifier.ofEngine("textures/blocks/missing");
+        FaceMaterial missingMat = new FaceMaterial.Builder(missingTex).build();
         Map<BlockModel.Face, BlockModel.FaceData> faces = new EnumMap<>(BlockModel.Face.class);
         for (BlockModel.Face f : BlockModel.Face.values()) {
-            faces.put(f, new BlockModel.FaceData(null, Identifier.ofEngine("missing"), f, 0, null));
+            faces.put(f, new BlockModel.FaceData(null, missingMat, f, 0, null));
         }
-        Map<String, Identifier> textures = new HashMap<>();
-        textures.put("all", Identifier.ofEngine("missing"));
+        Map<String, FaceMaterial> mats = new HashMap<>();
+        mats.put("all", missingMat);
         return new BlockModel(id, null,
                 java.util.Collections.singletonList(
-                        new BlockModel.Element(new Vector3f(0,0,0), new Vector3f(16,16,16), faces)),
-                textures, java.util.Collections.emptyMap(), true);
+                        new BlockModel.Element(
+                                new Vector3f(0,0,0), new Vector3f(16,16,16), faces)),
+                mats, java.util.Collections.emptyMap(), true);
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
+    // ===============================================================
+    // Helpers
+    // ===============================================================
 
-    private static BlockModel.FaceData face(String var, BlockModel.Face cullface) {
+    private static BlockModel.FaceData faceData(String var, BlockModel.Face cullface) {
         return new BlockModel.FaceData(var, null, cullface, 0, null);
     }
 
     private static Map<BlockModel.Face, BlockModel.FaceData> allFaces(String var) {
         Map<BlockModel.Face, BlockModel.FaceData> map = new EnumMap<>(BlockModel.Face.class);
-        for (BlockModel.Face f : BlockModel.Face.values()) map.put(f, face(var, f));
+        for (BlockModel.Face f : BlockModel.Face.values()) map.put(f, faceData(var, f));
         return map;
+    }
+
+    // ===============================================================
+    // Resource loading
+    // ===============================================================
+
+    /**
+     * Opens a resource under the {@code assets} root by identifier, trying the
+     * resource manager first (addon packs), then falling back to the context
+     * class loader (core's own built-in assets in dev and production).
+     */
+    private static InputStream openResource(Identifier fileId) {
+        ResourceManager resources = ResourceProvider.resourceManager();
+        if (resources != null) {
+            try {
+                Optional<InputStream> stream = resources.getResource("assets", fileId);
+                if (stream.isPresent()) return stream.get();
+            } catch (Exception ignored) {}
+        }
+        String cpPath = fileId.getResourcePath("assets");
+        InputStream s = Thread.currentThread()
+                .getContextClassLoader().getResourceAsStream(cpPath);
+        if (s != null) return s;
+        return BlockModelLoader.class.getClassLoader().getResourceAsStream(cpPath);
     }
 }

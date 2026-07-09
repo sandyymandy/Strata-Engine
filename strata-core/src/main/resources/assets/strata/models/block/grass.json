@@ -1,8 +1,21 @@
 {
   "parent": "strata:cube_bottom_top",
   "textures": {
-    "top":    "strata:textures/blocks/grass_top.png",
-    "side":   "strata:textures/blocks/grass_side",
-    "bottom": "strata:textures/blocks/dirt"
+    "top": {
+      "albedo":    "strata:textures/blocks/grass_top",
+      "roughness": 0.90,
+      "metallic":  0.0
+    },
+    "side": {
+      "albedo":    "strata:textures/blocks/grass_side",
+      "roughness": 0.90,
+      "metallic":  0.0,
+      "ao": 1
+    },
+    "bottom": {
+      "albedo":    "strata:textures/blocks/dirt",
+      "roughness": 0.95,
+      "metallic":  0.0
+    }
   }
 }
