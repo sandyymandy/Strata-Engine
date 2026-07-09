@@ -57,12 +57,25 @@ public final class MasterRenderer {
     }
 
     private void configureLighting() {
-        lighting.setAmbient(0.14f, 0.15f, 0.18f);
+        /*
+         * Sky zenith colour — fed into the hemisphere ambient in the lighting shader
+         * so shaded side/bottom faces receive a blue-sky bounce rather than going black.
+         * Keep this consistent with the zenith colour baked into the sky gradient in
+         * lighting.frag (vec3(0.10, 0.32, 0.72) × a reasonable ambient scale).
+         */
+        lighting.setAmbient(0.12f, 0.22f, 0.38f);
+
+        /*
+         * Sun: mid-afternoon angle, warm white light, moderate intensity.
+         * Direction points FROM sun TO scene; the shader negates it for the
+         * toward-sun vector used in BRDF evaluation.
+         */
         lighting.setSun(new SceneLighting.DirectionalLight(
-                new Vector3f(-0.45f, -0.8f, -0.35f),
-                new Vector3f(1.0f, 0.96f, 0.88f),
-                3.2f));
-        lighting.setExposure(1.0f);
+                new Vector3f(-0.40f, -0.75f, -0.30f).normalize(),
+                new Vector3f(1.0f, 0.95f, 0.85f),
+                2.8f));
+
+        lighting.setExposure(1.2f);
     }
 
     /**

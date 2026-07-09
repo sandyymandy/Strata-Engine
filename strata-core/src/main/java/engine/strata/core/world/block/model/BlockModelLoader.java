@@ -184,7 +184,7 @@ public class BlockModelLoader {
         if (obj.has("roughness")) {
             builder.roughness(parseChannel(obj.get("roughness")));
         } else {
-            builder.roughness(FaceMaterial.Channel.constant(0.0f));
+            builder.roughness(FaceMaterial.Channel.constant(0.85f)); // sensible terrain default
         }
         if (obj.has("metallic")) {
             builder.metallic(parseChannel(obj.get("metallic")));
@@ -199,7 +199,7 @@ public class BlockModelLoader {
         if (obj.has("ao")) {
             builder.ambientOcclusion(parseChannel(obj.get("ao")));
         } else {
-            builder.ambientOcclusion(FaceMaterial.Channel.constant(0.0f));
+            builder.ambientOcclusion(FaceMaterial.Channel.constant(1.0f)); // fully unoccluded
         }
         if (obj.has("emission")) {
             builder.emissive(parseChannel(obj.get("emission")));

@@ -3,14 +3,13 @@
   "textures": {
     "top": {
       "albedo":    "strata:textures/blocks/grass_top",
-      "roughness": 0.90,
-      "metallic":  0.0
+      "roughness": 0,
+      "metallic":  1
     },
     "side": {
       "albedo":    "strata:textures/blocks/grass_side",
       "roughness": 0.90,
-      "metallic":  0.0,
-      "ao": 1
+      "metallic":  0.0
     },
     "bottom": {
       "albedo":    "strata:textures/blocks/dirt",

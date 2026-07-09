@@ -4,16 +4,13 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="Started working on the block model system.">
-      <change beforePath="$PROJECT_DIR$/.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/.gitignore" afterDir="false" />
+    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="Improved the block materials system.">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModel.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModel.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/backend/ClientBackEnd.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/backend/ClientBackEnd.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/frontend/render/MasterRenderer.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/client/frontend/render/MasterRenderer.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModelLoader.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModelLoader.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModelMaterial.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModelMaterial.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/dirt.json" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/dirt.json" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/grass.json" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/grass.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/stone.json" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/stone.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/stone_brick.json" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/stone_brick.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/shaders/strata/deferred/lighting.frag" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/shaders/strata/deferred/lighting.frag" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -420,7 +417,15 @@
       <option name="project" value="LOCAL" />
       <updated>1783564620675</updated>
     </task>
-    <option name="localTasksCounter" value="23" />
+    <task id="LOCAL-00023" summary="Improved the block materials system.">
+      <option name="closed" value="true" />
+      <created>1783567529218</created>
+      <option name="number" value="00023" />
+      <option name="presentableId" value="LOCAL-00023" />
+      <option name="project" value="LOCAL" />
+      <updated>1783567529218</updated>
+    </task>
+    <option name="localTasksCounter" value="24" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -457,6 +462,7 @@
     <MESSAGE value="Refactored the code base to match the old engine." />
     <MESSAGE value="Fixed the region system." />
     <MESSAGE value="Started working on the block model system." />
-    <option name="LAST_COMMIT_MESSAGE" value="Started working on the block model system." />
+    <MESSAGE value="Improved the block materials system." />
+    <option name="LAST_COMMIT_MESSAGE" value="Improved the block materials system." />
   </component>
 </project>
