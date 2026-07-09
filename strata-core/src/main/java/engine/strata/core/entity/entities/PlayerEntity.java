@@ -58,6 +58,13 @@ public class PlayerEntity extends Entity {
     public PlayerEntity(EntityKey<?> key, World world) {
         super(key, world);
         setModelPosition(0, 0, 0.1f);
+        /*
+         * Start in physics-driven walking. The physics world only streams
+         * collision bodies for terrain that has finished generating, so a brief
+         * fall at spawn is possible until the ground under the player loads; the
+         * player can press the fly key (G) to free-fly at any time.
+         */
+        setNoClip(false);
     }
 
     // Movement speeds
@@ -83,24 +90,32 @@ public class PlayerEntity extends Entity {
     // ── Movement ──────────────────────────────────────────────────────────────
 
     private void handleMovement() {
-        setNoClip(true); // TEMP: physics disabled — free-fly so the world stays navigable
+        // Toggle free-fly (noclip) on/off.
+        if (Keybinds.FLY.isJustPressedTick()) {
+            setNoClip(!isNoClip());
+        }
+
         float forward = 0;
         float strafe = 0;
         float vertical = 0;
 
-        // Get movement input
         if (Keybinds.FORWARDS.isPressedTick()) forward -= 1;
         if (Keybinds.BACKWARDS.isPressedTick()) forward += 1;
         if (Keybinds.RIGHT.isPressedTick()) strafe += 1;
         if (Keybinds.LEFT.isPressedTick()) strafe -= 1;
         if (Keybinds.UP.isPressedTick()) vertical += 1;
         if (Keybinds.DOWN.isPressedTick()) vertical -= 1;
+        /*
+         * In fly mode, also accept the jump key (space) to ascend and the crouch
+         * key (shift) to descend, matching the usual creative-fly control scheme
+         * alongside the dedicated UP/DOWN keys.
+         */
+        if (noClip) {
+            if (Keybinds.JUMP.isPressedTick()) vertical += 1;
+            if (Keybinds.CROUCH.isPressedTick()) vertical -= 1;
+        }
 
-        // 2. Convert the entity's yaw to radians
-        // (Ensure you are using standard java.lang.Math here if your engine's Math class lacks toRadians)
-
-
-        // Speed modifications
+        // Speed selection.
         float speed = groundSpeed;
         if (Keybinds.FAST.isPressedTick()) {
             speed = 12.0f;
@@ -108,46 +123,74 @@ public class PlayerEntity extends Entity {
             speed = 4.0f;
         }
 
-        // Apply movement based on mode
         if (noClip) {
-            /*
-             * TEMP: physics disabled. The physics manager used to integrate
-             * velocity into position, so with it off we move the position
-             * directly here for free-fly inspection. Direction is derived from
-             * the head yaw; vertical is straight up/down.
-             */
-            if (forward != 0 || strafe != 0 || vertical != 0) {
-                double yawRad = Math.toRadians(getHeadYaw());
-                double forwardX = Math.sin(-yawRad);
-                double forwardZ = Math.cos(-yawRad);
-                double rightX = Math.cos(yawRad);
-                double rightZ = Math.sin(yawRad);
-
-                double dirX = forwardX * forward + rightX * strafe;
-                double dirZ = forwardZ * forward + rightZ * strafe;
-                double len = Math.sqrt(dirX * dirX + dirZ * dirZ);
-                if (len > 0.01) {
-                    dirX /= len;
-                    dirZ /= len;
-                }
-
-                double step = speed * (1.0 / 20.0); // blocks per tick at 20 TPS
-                Vec3d p = getPosition();
-                getPosition().set(
-                        p.getX() + dirX * step,
-                        p.getY() + vertical * step,
-                        p.getZ() + dirZ * step);
-            }
+            handleFlyMovement(forward, strafe, vertical, speed);
         } else {
-            // Ground mode - horizontal movement only
-            if (forward != 0 || strafe != 0) {
-                moveRelative(forward, strafe, speed);
-            }
+            handleWalkMovement(forward, strafe, speed);
+        }
+    }
 
-            // Jumping
-            if (Keybinds.JUMP.isPressedTick()) {
-                jump(jumpStrength);
-            }
+    /**
+     * Free-fly movement: the physics manager teleports the character to the
+     * position computed here, so we move the transform directly. Direction is
+     * taken from the head yaw; vertical is straight up/down.
+     */
+    private void handleFlyMovement(float forward, float strafe, float vertical, float speed) {
+        if (forward == 0 && strafe == 0 && vertical == 0) {
+            return;
+        }
+        double yawRad = Math.toRadians(getHeadYaw());
+        double forwardX = Math.sin(-yawRad);
+        double forwardZ = Math.cos(-yawRad);
+        double rightX = Math.cos(yawRad);
+        double rightZ = Math.sin(yawRad);
+
+        double dirX = forwardX * forward + rightX * strafe;
+        double dirZ = forwardZ * forward + rightZ * strafe;
+        double len = Math.sqrt(dirX * dirX + dirZ * dirZ);
+        if (len > 0.01) {
+            dirX /= len;
+            dirZ /= len;
+        }
+
+        double step = speed * (1.0 / 40.0); // blocks per tick at 40 TPS
+        double vClamped = Math.max(-1.0, Math.min(1.0, vertical));
+        Vec3d p = getPosition();
+        getPosition().set(
+                p.getX() + dirX * step,
+                p.getY() + vClamped * step,
+                p.getZ() + dirZ * step);
+    }
+
+    /**
+     * Grounded movement: set the horizontal velocity intent the physics
+     * character will resolve against terrain this tick, and request a jump when
+     * the jump key is held. Vertical motion is left entirely to physics
+     * (gravity, jumps, and per-block materials such as ice and honey).
+     */
+    private void handleWalkMovement(float forward, float strafe, float speed) {
+        double yawRad = Math.toRadians(getHeadYaw());
+        double forwardX = Math.sin(-yawRad);
+        double forwardZ = Math.cos(-yawRad);
+        double rightX = Math.cos(yawRad);
+        double rightZ = Math.sin(yawRad);
+
+        double targetX = forwardX * forward + rightX * strafe;
+        double targetZ = forwardZ * forward + rightZ * strafe;
+        double len = Math.sqrt(targetX * targetX + targetZ * targetZ);
+        if (len > 0.01) {
+            targetX = (targetX / len) * speed;
+            targetZ = (targetZ / len) * speed;
+        } else {
+            targetX = 0;
+            targetZ = 0;
+        }
+
+        // Horizontal velocity intent; Y is preserved for gravity/jump handling.
+        setVelocity(targetX, getVelocity().getY(), targetZ);
+
+        if (Keybinds.JUMP.isPressedTick()) {
+            jump(jumpStrength);
         }
     }
 

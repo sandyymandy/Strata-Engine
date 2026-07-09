@@ -1,5 +1,6 @@
 package engine.strata.core.world.block;
 
+import engine.helios.physics.jolt.PhysicsMaterialType;
 import engine.strata.api.registry.Identifier;
 import engine.strata.core.registries.BlockRegistry;
 
@@ -16,7 +17,7 @@ import engine.strata.core.registries.BlockRegistry;
  * chunk storage footprint small.
  *
  * <p>Until the texture-array pipeline lands, a block's appearance is a flat
- * albedo {@link Vector3f} consumed directly by the deferred geometry pass via
+ * albedo consumed directly by the deferred geometry pass via
  * per-vertex colour. {@code fullBlock} drives face-culling in the mesher, and
  * {@code collidable} is reserved for the physics pass.
  */
@@ -27,6 +28,7 @@ public final class Block {
     private BlockMaterial material;
     private final boolean fullBlock;
     private final boolean collidable;
+    private final PhysicsMaterialType physicsMaterial;
 
     private short numericId = -1;
 
@@ -35,14 +37,16 @@ public final class Block {
     // ===============================================================
 
     public Block(Identifier id, BlockMaterial material, boolean fullBlock, boolean collidable) {
-        this(id, null, material, fullBlock, collidable);
+        this(id, null, material, fullBlock, collidable, PhysicsMaterialType.SOLID);
     }
 
     /**
+     * Convenience constructor defaulting the physics material to
+     * {@link PhysicsMaterialType#SOLID}.
+     *
      * @param id         the block identifier.
      * @param modelId    the JSON model identifier, or {@code null} to default to
-     *                   {@code id} (so {@code strata:stone} loads
-     *                   {@code assets/strata/models/block/stone.json}).
+     *                   {@code id}.
      * @param material   the initial material, usually {@code null} until models
      *                   are resolved at bake time.
      * @param fullBlock  whether the block occludes neighbour faces.
@@ -50,11 +54,30 @@ public final class Block {
      */
     public Block(Identifier id, Identifier modelId, BlockMaterial material,
                  boolean fullBlock, boolean collidable) {
+        this(id, modelId, material, fullBlock, collidable, PhysicsMaterialType.SOLID);
+    }
+
+    /**
+     * @param id              the block identifier.
+     * @param modelId         the JSON model identifier, or {@code null} to
+     *                        default to {@code id} (so {@code strata:stone} loads
+     *                        {@code assets/strata/models/block/stone.json}).
+     * @param material        the initial material, usually {@code null} until
+     *                        models are resolved at bake time.
+     * @param fullBlock       whether the block occludes neighbour faces.
+     * @param collidable      whether the block participates in collision.
+     * @param physicsMaterial the surface physics behaviour (friction,
+     *                        restitution, damping) this block exposes to the
+     *                        Jolt simulation.
+     */
+    public Block(Identifier id, Identifier modelId, BlockMaterial material,
+                 boolean fullBlock, boolean collidable, PhysicsMaterialType physicsMaterial) {
         this.id = id;
         this.modelId = modelId;
         this.material = material;
         this.fullBlock = fullBlock;
         this.collidable = collidable;
+        this.physicsMaterial = physicsMaterial != null ? physicsMaterial : PhysicsMaterialType.SOLID;
     }
 
     // ===============================================================
@@ -126,5 +149,14 @@ public final class Block {
     /** @return {@code true} if the block participates in collision. */
     public boolean isCollidable() {
         return collidable;
+    }
+
+    /**
+     * @return the surface physics behaviour this block exposes to the Jolt
+     *         simulation (friction, restitution, and damping); never
+     *         {@code null}, defaulting to {@link PhysicsMaterialType#SOLID}.
+     */
+    public PhysicsMaterialType getPhysicsMaterial() {
+        return physicsMaterial;
     }
 }

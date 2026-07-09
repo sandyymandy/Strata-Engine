@@ -339,10 +339,11 @@ public abstract class Entity extends RigidBody {
      * @param jumpVelocity Upward velocity to apply
      */
     public void jump(double jumpVelocity) {
-        if (isOnGround() && !noClip) {
-            velocity = new Vec3d(velocity.getX(), jumpVelocity, velocity.getZ());
-            setOnGround(false);
+        if (noClip) {
+            return;
         }
+        this.jumpRequested = true;
+        this.jumpSpeed = (float) jumpVelocity;
     }
 
     /**

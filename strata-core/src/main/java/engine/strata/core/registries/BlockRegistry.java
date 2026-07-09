@@ -62,6 +62,18 @@ public final class BlockRegistry {
 
     public static final Block STONE_BRICK = register("stone_brick", true, true);
 
+    /** A near-frictionless block: entities slide across it. */
+    public static final Block ICE =
+            register("ice", true, true, engine.helios.physics.jolt.PhysicsMaterialType.ICE);
+
+    /** A thick, sticky block: entities wade slowly through it. */
+    public static final Block HONEY =
+            register("honey", true, true, engine.helios.physics.jolt.PhysicsMaterialType.HONEY);
+
+    /** A springy block: entities bounce off it. */
+    public static final Block BOUNCY =
+            register("bouncy", true, true, engine.helios.physics.jolt.PhysicsMaterialType.BOUNCY);
+
     // ===============================================================
     // Registration
     // ===============================================================
@@ -72,8 +84,20 @@ public final class BlockRegistry {
      * by {@link #resolveModels}.
      */
     private static Block register(String path, boolean fullBlock, boolean collidable) {
+        return register(path, fullBlock, collidable,
+                engine.helios.physics.jolt.PhysicsMaterialType.SOLID);
+    }
+
+    /**
+     * Registers a rendered block with an explicit physics surface material.
+     * Used for special blocks such as ice and honey whose friction and
+     * restitution differ from the default {@link
+     * engine.helios.physics.jolt.PhysicsMaterialType#SOLID} behaviour.
+     */
+    private static Block register(String path, boolean fullBlock, boolean collidable,
+                                  engine.helios.physics.jolt.PhysicsMaterialType physicsMaterial) {
         Identifier id = Identifier.of(Identifier.ENGINE_NAMESPACE, path);
-        Block block = new Block(id, null, null, fullBlock, collidable);
+        Block block = new Block(id, null, null, fullBlock, collidable, physicsMaterial);
         return finishRegister(id, block);
     }
 

@@ -1,6 +1,6 @@
 package engine.strata.core.world;
 
-// import engine.helios.physics.PhysicsManager; // TEMP: physics disabled (lag)
+import engine.helios.physics.PhysicsManager;
 import engine.strata.core.entity.Entity;
 import engine.strata.core.entity.util.EntityKey;
 import engine.strata.core.entity.entities.PlayerEntity;
@@ -55,7 +55,7 @@ public final class World {
     private final ChunkGenerator chunkGenerator;
     private final ChunkMeshBuilder chunkMeshBuilder;
     private final MaterialRegistry materials;
-    // private PhysicsManager physicsManager; // TEMP: physics disabled (lag)
+    private final PhysicsManager physicsManager;
 
     private final long seed;
     private final String worldName;
@@ -88,7 +88,7 @@ public final class World {
         this.chunkGenerator = new ChunkGenerator(chunkManager, seed);
         this.chunkMeshBuilder = new ChunkMeshBuilder(chunkManager, materials);
 
-        // this.physicsManager = new PhysicsManager(this); // TEMP: physics disabled (lag)
+        this.physicsManager = new PhysicsManager(this);
 
         LOG.info("Creating world '{}' with seed {}", worldName, seed);
     }
@@ -117,8 +117,9 @@ public final class World {
         }
         requestDirtyMeshes();
 
-        // Tick physics (will automatically pause physics for entities in unloaded chunks)
-        // physicsManager.tick(); // TEMP: physics disabled (lag)
+        // Advance physics one fixed step: streams block bodies around entities,
+        // drives each entity's character, and reads resolved positions back.
+        physicsManager.tick();
     }
 
     // ===============================================================
@@ -188,6 +189,7 @@ public final class World {
      */
     public void setBlock(BlockPos pos, short blockId) {
         chunkManager.setBlock(pos.getX(), pos.getY(), pos.getZ(), blockId);
+        physicsManager.onBlockChanged(pos);
     }
 
     /**
@@ -257,7 +259,7 @@ public final class World {
         entities.put(id, entity);
         updateEntityList();
 
-        // physicsManager.registerRigidBody(entity); // TEMP: physics disabled (lag)
+        physicsManager.registerRigidBody(entity);
 
         LOG.debug("Added entity {} with ID {}", entity.getClass().getSimpleName(), id);
     }
@@ -266,7 +268,7 @@ public final class World {
         Entity removed = entities.remove(id);
         if (removed != null) {
 
-            // physicsManager.unregisterRigidBody(removed); // TEMP: physics disabled (lag)
+            physicsManager.unregisterRigidBody(removed);
 
             updateEntityList();
             LOG.debug("Removed entity {} with ID {}", removed.getClass().getSimpleName(), id);
@@ -343,15 +345,15 @@ public final class World {
 
         chunkGenerator.stop();
         chunkMeshBuilder.stop();
-        // physicsManager.clear(); // TEMP: physics disabled (lag)
+        physicsManager.shutdown();
 
         clear();
         LOG.info("[World] - Shutdown - World '{}' shut down", worldName);
     }
 
-    // TEMP: physics disabled (lag)
-    // public PhysicsManager getPhysicsManager() {
-    //     return physicsManager;
-    // }
+    /** @return the physics manager driving this world's Jolt simulation. */
+    public PhysicsManager getPhysicsManager() {
+        return physicsManager;
+    }
 
 }

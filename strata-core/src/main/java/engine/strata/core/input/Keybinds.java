@@ -59,6 +59,12 @@ public final class Keybinds {
             GLFW.GLFW_KEY_S
     );
 
+    /** Toggles free-fly (noclip) movement on and off. */
+    public static final Keybind FLY = new Keybind(
+            Identifier.ofEngine("fly"),
+            GLFW.GLFW_KEY_G
+    );
+
     public static final Keybind LEFT = new Keybind(
             Identifier.ofEngine("left"),
             GLFW.GLFW_KEY_A

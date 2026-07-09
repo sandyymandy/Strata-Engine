@@ -1,143 +1,230 @@
 package engine.helios.physics;
 
-
-import engine.strata.core.client.StrataClient;
+import engine.helios.physics.jolt.CharacterController;
 import engine.strata.core.util.Vec3d;
+import engine.strata.core.util.math.AABB;
 import engine.strata.core.world.SpatialObject;
 
-import static engine.helios.physics.PhysicsManager.GRAVITY;
+// ===============================================================
+// RigidBody
+// ===============================================================
 
 /**
- * A physics-enabled SpatialObject with velocity, forces, and collision.
- * All entities that need physics simulation should extend this instead of SpatialObject directly.
+ * A physics-enabled {@link SpatialObject} whose motion is resolved by Jolt.
+ *
+ * <p>This is the handle side of the entity/physics split. It holds the movement
+ * intent an entity produces each tick &mdash; a desired velocity, a jump
+ * request, gravity and clip flags, and a collision capsule size &mdash; while the
+ * actual collision-correct integration is performed by a Jolt
+ * {@link CharacterController}. The controller is attached when the body is
+ * registered with the physics system and detached when it is removed, so a body
+ * that is not (yet) registered still behaves sensibly: its intent is recorded but
+ * no simulation occurs.
+ *
+ * <p>Compared with the previous hand-rolled integrator this class replaced, the
+ * body no longer performs its own gravity, friction, or swept-AABB collision.
+ * Those are Jolt's job now. What remains here is the small, stable surface the
+ * entity layer already depends on: {@code velocity}, {@code noClip}, {@code jump},
+ * {@code moveRelative}, the collision box, and mass. Keeping that surface intact
+ * is what lets {@code Entity} and {@code PlayerEntity} stay almost unchanged
+ * while their physics backend is swapped out wholesale.
+ *
+ * <p>Per-tick data flow, driven by {@code PhysicsManager}: the entity sets a
+ * desired velocity (via {@link #moveRelative} or {@link #setVelocity}); the
+ * manager pushes that intent into the controller, steps Jolt once, then reads the
+ * resolved position back into this body's transform through
+ * {@link #syncFromController()}.
  */
 public abstract class RigidBody extends SpatialObject {
 
-    // Physics properties
-    protected Vec3d velocity = new Vec3d(0, 0, 0);
-    protected Vec3d acceleration = new Vec3d(0, 0, 0);
-    protected float mass = 1.0f; // kg
-    protected float surfaceFriction = 0.91f;
-    protected float surfaceRestitution = 0.0f;
-    protected float restitution = 0.0f; // Bounciness (0 = no bounce, 1 = perfect bounce)
+    // ═══════════════════════════════════════════════════════════════════════
+    // Movement intent
+    // ═══════════════════════════════════════════════════════════════════════
 
-    // Physics state
+    /** Desired velocity in blocks/second; horizontal drives input, Y carries jumps. */
+    protected Vec3d velocity = new Vec3d(0, 0, 0);
+
+    /**
+     * Retained for source compatibility with entity code that accumulates an
+     * acceleration hint. It is not integrated here &mdash; Jolt owns integration
+     * &mdash; but entities may still read and write it for their own logic.
+     */
+    protected Vec3d acceleration = new Vec3d(0, 0, 0);
+
+    /** A pending jump request, consumed on the next physics push. */
+    protected boolean jumpRequested = false;
+
+    /** Upward launch speed in blocks/second applied when a jump is honoured. */
+    protected float jumpSpeed = 0.0f;
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // Physics properties
+    // ═══════════════════════════════════════════════════════════════════════
+
+    protected float mass = 1.0f;
     protected boolean onGround = false;
-    protected boolean noClip = false; // Debug mode - disable collisions
+    protected boolean noClip = false;
     protected boolean hasGravity = true;
     protected boolean isCollidable = true;
 
-    // Collision box (relative to position)
+    /** The collision box, expressed relative to the body's feet position. */
     protected AABB collisionBox;
 
-    // Physics constants
-     // blocks per second squared
-    private static final double TERMINAL_VELOCITY = -78.4; // blocks per second
-    private static final double GROUND_FRICTION_MULTIPLIER = 0.91;
-    private static final double AIR_FRICTION_MULTIPLIER = 0.98;
-    private static final double EPSILON = 0.001; // Small value for collision detection
+    // ═══════════════════════════════════════════════════════════════════════
+    // Jolt binding
+    // ═══════════════════════════════════════════════════════════════════════
 
+    /**
+     * The Jolt character resolving this body's motion, or {@code null} while the
+     * body is not registered with a physics world.
+     */
+    private CharacterController controller;
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // Construction
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * Creates a body with a default humanoid collision box (0.6 wide, 1.8 tall).
+     */
     public RigidBody() {
         this.collisionBox = new AABB(-0.3, 0.0, -0.3, 0.3, 1.8, 0.3);
     }
 
+    // ═══════════════════════════════════════════════════════════════════════
+    // Controller binding
+    // ═══════════════════════════════════════════════════════════════════════
+
     /**
-     * Updates physics state. Should be called every tick (20 times per second).
-     * Override this in subclasses but call super.tick() first.
+     * Attaches the Jolt character that will resolve this body's motion. Called by
+     * the physics manager when the body is registered.
+     *
+     * @param controller the character controller, or {@code null} to detach.
+     */
+    public void attachController(CharacterController controller) {
+        this.controller = controller;
+    }
+
+    /** @return the attached controller, or {@code null} if unregistered. */
+    public CharacterController getController() {
+        return controller;
+    }
+
+    /** @return {@code true} if this body is bound to a Jolt controller. */
+    public boolean hasController() {
+        return controller != null;
+    }
+
+    /**
+     * Reads the resolved feet position out of the controller and into this
+     * body's transform, and refreshes the ground flag. Called by the physics
+     * manager after each simulation step. No-op when unbound.
+     */
+    public void syncFromController() {
+        if (controller == null) {
+            return;
+        }
+        getPosition().set(controller.positionX(), controller.positionY(), controller.positionZ());
+        this.onGround = controller.isOnGround();
+    }
+
+    /**
+     * Pushes this body's feet position into the controller, bypassing collision.
+     * Used when an entity is teleported or spawned. No-op when unbound.
+     */
+    public void syncToController() {
+        if (controller != null) {
+            Vec3d p = getPosition();
+            controller.teleport(p.getX(), p.getY(), p.getZ());
+        }
+    }
+
+    /** Consumes and clears the pending jump request. */
+    public boolean consumeJumpRequest() {
+        boolean j = jumpRequested;
+        jumpRequested = false;
+        return j;
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // Tick
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * Entities still override {@code tick()} for their own logic and call
+     * {@code super.tick()}. Integration no longer happens here; it is performed
+     * by the physics manager stepping Jolt. This override is intentionally a
+     * no-op beyond the base class, kept so the call chain in subclasses stays
+     * valid.
      */
     @Override
     public void tick() {
         super.tick();
-
-        float partialTicks = StrataClient.getInstance().getEngineClock().partialTicks();
-
-        if (noClip) {
-            this.getPosition().add(velocity.multiply(partialTicks));
-            return;
-        }
-
-        // 1. Apply Gravity
-        if (hasGravity && !onGround) {
-            acceleration = acceleration.add(0, GRAVITY, 0);
-        }
-
-        // 2. Integration: Velocity += Accel * dt
-        velocity = velocity.add(acceleration.multiply(partialTicks));
-
-        // 3. Apply Friction (Block Dependent)
-        // Air friction is constant, ground friction depends on what you stand on
-        double frictionFactor = onGround ? surfaceFriction : AIR_FRICTION_MULTIPLIER;
-
-        double vx = velocity.getX() * frictionFactor;
-        double vz = velocity.getZ() * frictionFactor;
-        double vy = velocity.getY();
-
-        // Air resistance on Y (Terminal Velocity)
-        if (!onGround) {
-            vy *= AIR_FRICTION_MULTIPLIER;
-            if (vy < TERMINAL_VELOCITY) vy = TERMINAL_VELOCITY;
-        }
-
-        velocity = new Vec3d(vx, vy, vz);
-
-        // 4. Reset acceleration for next tick forces
-        acceleration = new Vec3d(0, 0, 0);
     }
 
+    // ═══════════════════════════════════════════════════════════════════════
+    // Impulse / force helpers
+    // ═══════════════════════════════════════════════════════════════════════
+
     /**
-     * Applies a force to this rigid body.
-     * Force is accumulated and applied over time via acceleration.
+     * Records an acceleration hint. Retained for compatibility; not integrated
+     * by this class.
      */
     public void applyForce(double fx, double fy, double fz) {
-        // F = ma, so a = F/m
         acceleration = acceleration.add(fx / mass, fy / mass, fz / mass);
     }
 
-    /**
-     * Applies a force vector to this rigid body.
-     */
+    /** @see #applyForce(double, double, double) */
     public void applyForce(Vec3d force) {
         applyForce(force.getX(), force.getY(), force.getZ());
     }
 
-    /**
-     * Applies an impulse (instant velocity change) to this rigid body.
-     * Unlike forces, impulses are applied immediately to velocity.
-     */
+    /** Adds directly to the desired velocity (an instantaneous change). */
     public void applyImpulse(double vx, double vy, double vz) {
         velocity = velocity.add(vx, vy, vz);
     }
 
-    /**
-     * Applies an impulse vector to this rigid body.
-     */
+    /** @see #applyImpulse(double, double, double) */
     public void applyImpulse(Vec3d impulse) {
         velocity = velocity.add(impulse.getX(), impulse.getY(), impulse.getZ());
     }
 
-    /**
-     * Gets the world-space AABB for this rigid body.
-     */
+    // ═══════════════════════════════════════════════════════════════════════
+    // Bounding box
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /** @return the world-space collision box at the body's current position. */
     public AABB getBoundingBox() {
-        return collisionBox.offset(transform.getPosition());
+        return collisionBox.offset(getPosition());
     }
 
-    /**
-     * Sets the collision box for this rigid body.
-     */
+    /** Sets the collision box from explicit local bounds. */
     public void setCollisionBox(double minX, double minY, double minZ,
                                 double maxX, double maxY, double maxZ) {
         this.collisionBox = new AABB(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
-    /**
-     * Sets the collision box from dimensions.
-     */
+    /** Sets the collision box from width/height/depth. */
     public void setCollisionBox(double width, double height, double depth) {
         this.collisionBox = AABB.fromDimensions(width, height, depth);
     }
 
-    // Physics property getters and setters
+    /** @return the collision box in local space. */
+    public AABB getCollisionBox() {
+        return collisionBox;
+    }
+
+    public float getWidth() {
+        return (float) collisionBox.getWidth();
+    }
+
+    public float getHeight() {
+        return (float) collisionBox.getHeight();
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // Velocity / state accessors
+    // ═══════════════════════════════════════════════════════════════════════
 
     public Vec3d getVelocity() {
         return velocity;
@@ -192,31 +279,11 @@ public abstract class RigidBody extends SpatialObject {
     }
 
     public void setMass(float mass) {
-        this.mass = Math.max(0.1f, mass); // Prevent zero or negative mass
+        this.mass = Math.max(0.1f, mass);
     }
 
-    public void setSurfaceProperties(float friction, float restitution) {
-        this.surfaceFriction = friction;
-        this.surfaceRestitution = restitution;
-    }
-
-    public float getRestitution() {
-        return restitution;
-    }
-
-    public void setRestitution(float restitution) {
-        this.restitution = Math.max(0.0f, Math.min(1.0f, restitution));
-    }
-
-    public AABB getCollisionBox() {
-        return collisionBox;
-    }
-
-    public float getWidth() {
-        return (float) collisionBox.getWidth();
-    }
-
-    public float getHeight() {
-        return (float) collisionBox.getHeight();
+    /** @return the pending jump launch speed. */
+    public float getJumpSpeed() {
+        return jumpSpeed;
     }
 }

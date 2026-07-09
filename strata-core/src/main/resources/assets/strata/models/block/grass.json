@@ -3,8 +3,8 @@
   "textures": {
     "top": {
       "albedo":    "strata:textures/blocks/grass_top",
-      "roughness": 0,
-      "metallic":  1
+      "roughness": 0.90,
+      "metallic":  0.0
     },
     "side": {
       "albedo":    "strata:textures/blocks/grass_side",

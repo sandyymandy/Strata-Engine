@@ -1,4 +1,4 @@
-package engine.helios.physics;
+package engine.strata.core.util.math;
 
 
 import engine.strata.core.util.Vec3d;

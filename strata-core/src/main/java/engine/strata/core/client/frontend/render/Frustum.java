@@ -1,6 +1,6 @@
 package engine.strata.core.client.frontend.render;
 
-import engine.helios.physics.AABB;
+import engine.strata.core.util.math.AABB;
 import engine.strata.core.util.Vec3f;
 import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;

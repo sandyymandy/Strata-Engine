@@ -1,6 +1,6 @@
 package engine.strata.core.client.frontend.render;
 
-import engine.helios.physics.AABB;
+import engine.strata.core.util.math.AABB;
 import engine.helios.rendering.backend.RenderSurface;
 import engine.strata.core.client.StrataClient;
 import engine.strata.core.entity.Entity;
