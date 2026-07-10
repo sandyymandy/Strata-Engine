@@ -1,6 +1,6 @@
 package engine.helios.physics;
 
-import engine.helios.physics.jolt.BlockBodyFactory;
+import engine.helios.physics.jolt.ChunkCollisionManager;
 import engine.helios.physics.jolt.CharacterController;
 import engine.helios.physics.jolt.PhysicsMaterialType;
 import engine.helios.physics.jolt.PhysicsWorld;
@@ -23,7 +23,7 @@ import java.util.Set;
 
 /**
  * The per-{@code World} physics orchestrator: it owns the {@link PhysicsWorld}
- * and its {@link BlockBodyFactory}, gives every registered {@link RigidBody} a
+ * and its {@link ChunkCollisionManager}, gives every registered {@link RigidBody} a
  * {@link CharacterController}, and drives one fixed simulation step per tick.
  *
  * <p>The old manager did all the work itself &mdash; gravity, swept-AABB
@@ -45,15 +45,23 @@ public final class PhysicsManager {
     private static final Logger LOG = CoreLogger.get(PhysicsManager.class);
 
     /**
-     * Half-extent, in blocks, of the cubic collision window streamed around each
-     * body. Two regions in every direction is enough to catch fast movers at
-     * this tick rate without materialising the whole world.
+     * Horizontal collision window radius in blocks. Sections within this
+     * distance in X and Z are kept resident. One full section of padding beyond
+     * the player's current section ensures wall collision is always available.
      */
-    private static final int COLLISION_WINDOW_BLOCKS = BlockBodyFactory.REGION_SIZE * 2;
+    private static final int H_WINDOW_BLOCKS = ChunkCollisionManager.SECTION_SIZE;
+
+    /**
+     * Vertical collision window radius in blocks. Kept smaller than the
+     * horizontal window so the player moving to extreme Y (open sky, deep
+     * underground) does not stream dozens of empty sections. Two sections in Y
+     * is enough: the one the player occupies and one above or below it.
+     */
+    private static final int V_WINDOW_BLOCKS = ChunkCollisionManager.SECTION_SIZE / 2;
 
     private final World world;
     private final PhysicsWorld physics;
-    private final BlockBodyFactory blockBodies;
+    private final ChunkCollisionManager blockBodies;
 
     private final List<RigidBody> bodies = new ArrayList<>();
 
@@ -72,7 +80,7 @@ public final class PhysicsManager {
     public PhysicsManager(World world) {
         this.world = world;
         this.physics = new PhysicsWorld();
-        this.blockBodies = new BlockBodyFactory(world, physics);
+        this.blockBodies = new ChunkCollisionManager(world, physics);
         LOG.info("[PhysicsManager] - Init - Jolt physics manager ready");
     }
 
@@ -184,14 +192,14 @@ public final class PhysicsManager {
      * resident block bodies with that set.
      */
     private void streamBlockBodies() {
-        Set<BlockBodyFactory.RegionKey> active = new HashSet<>();
+        Set<ChunkCollisionManager.SectionKey> active = new HashSet<>();
         for (RigidBody body : bodies) {
             if (!body.hasController()) {
                 continue;
             }
             Vec3d p = body.getPosition();
-            active.addAll(BlockBodyFactory.regionsAround(
-                    p.getX(), p.getY(), p.getZ(), COLLISION_WINDOW_BLOCKS));
+            active.addAll(ChunkCollisionManager.sectionsAround(
+                    p.getX(), p.getY(), p.getZ(), H_WINDOW_BLOCKS, V_WINDOW_BLOCKS));
         }
         blockBodies.sync(active);
     }
@@ -249,7 +257,15 @@ public final class PhysicsManager {
 
     /** Fully releases the physics world. The manager is inert afterwards. */
     public void shutdown() {
-        clear();
+        for (RigidBody body : bodies) {
+            CharacterController controller = body.getController();
+            if (controller != null) {
+                controller.destroy();
+                body.attachController(null);
+            }
+        }
+        bodies.clear();
+        blockBodies.shutdown();
         physics.shutdown();
         LOG.info("[PhysicsManager] - Shutdown - Physics manager released");
     }
@@ -257,7 +273,7 @@ public final class PhysicsManager {
     /** @return debug summary of the physics state. */
     public String getDebugInfo() {
         return String.format("Physics: %d bodies active, %d block regions, %d jolt bodies",
-                activeBodies, blockBodies.residentRegionCount(), physics.bodyCount());
+                activeBodies, blockBodies.residentSectionCount(), physics.bodyCount());
     }
 
     /** @return the number of bodies stepped this tick. */

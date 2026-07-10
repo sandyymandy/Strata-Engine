@@ -17,7 +17,7 @@ import engine.strata.core.registries.BlockRegistry;
  * chunk storage footprint small.
  *
  * <p>Until the texture-array pipeline lands, a block's appearance is a flat
- * albedo consumed directly by the deferred geometry pass via
+ * albedo {@link Vector3f} consumed directly by the deferred geometry pass via
  * per-vertex colour. {@code fullBlock} drives face-culling in the mesher, and
  * {@code collidable} is reserved for the physics pass.
  */

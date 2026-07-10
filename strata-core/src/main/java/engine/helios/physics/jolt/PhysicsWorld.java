@@ -91,6 +91,13 @@ public final class PhysicsWorld {
     private final ObjectVsBroadPhaseLayerFilterTable objectVsBroadPhaseFilter;
     private final ObjectLayerPairFilterTable objectLayerPairFilter;
 
+    /**
+     * Applies per-block friction and restitution to dynamic bodies contacting
+     * terrain. Held for its whole lifetime because the physics system references
+     * it by pointer once registered.
+     */
+    private final TerrainContactListener contactListener;
+
     private boolean active = true;
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -147,6 +154,15 @@ public final class PhysicsWorld {
         physicsSystem.setPhysicsSettings(settings);
 
         this.bodyInterface = physicsSystem.getBodyInterface();
+
+        /*
+         * Register the terrain contact listener so dynamic bodies pick up the
+         * friction and restitution of the block they touch. Characters are
+         * unaffected (they don't report through this listener), so this is inert
+         * until dynamic rigid bodies are added to the world.
+         */
+        this.contactListener = new TerrainContactListener();
+        physicsSystem.setContactListener(contactListener);
 
         LOG.info("[PhysicsWorld] - Init - Physics world created ({} worker threads, {} max bodies)",
                 workerThreads, MAX_BODIES);
@@ -206,6 +222,15 @@ public final class PhysicsWorld {
         return physicsSystem.getGravity();
     }
 
+    /**
+     * @return the terrain contact listener, used to register a body's surface
+     *         material so dynamic bodies get per-block friction and restitution.
+     */
+    public TerrainContactListener contactListener() {
+        requireActive();
+        return contactListener;
+    }
+
     /** @return the number of bodies currently in the simulation. */
     public int bodyCount() {
         requireActive();
@@ -236,6 +261,8 @@ public final class PhysicsWorld {
         objectVsBroadPhaseFilter.close();
         objectLayerPairFilter.close();
         broadPhaseLayers.close();
+        contactListener.clear();
+        contactListener.close();
         jobSystem.close();
         tempAllocator.close();
 
