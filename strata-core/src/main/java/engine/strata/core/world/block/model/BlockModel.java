@@ -51,17 +51,22 @@ public class BlockModel {
     private final List<Element> elements;
 
     /**
-     * Direct variable→material mappings (e.g. {@code "all" → FaceMaterial{…}}).
-     * Values are either parsed from an object entry or synthesised from a
-     * legacy plain-string entry.
+     * Direct variable→material mappings resolved from either the inline
+     * {@code "textures"} block (legacy) or from a loaded {@code .strmat} file.
      */
     private final Map<String, FaceMaterial> materials;
 
     /**
      * Variable→variable alias mappings (e.g. {@code "particle" → "#all"}).
-     * Kept separate from direct mappings so resolution is unambiguous.
      */
     private final Map<String, String> materialAliases;
+
+    /**
+     * Identifier of the {@code .strmat} file to load material variables from,
+     * e.g. {@code strata:materials/blocks/grass}. Null when materials are
+     * declared inline or inherited entirely from a parent.
+     */
+    private final Identifier materialsRef;
 
     private final boolean isResolved;
 
@@ -73,12 +78,14 @@ public class BlockModel {
                       List<Element> elements,
                       Map<String, FaceMaterial> materials,
                       Map<String, String> materialAliases,
+                      Identifier materialsRef,
                       boolean isResolved) {
         this.id             = id;
         this.parentId       = parentId;
         this.elements       = elements;
         this.materials      = materials;
         this.materialAliases = materialAliases;
+        this.materialsRef   = materialsRef;
         this.isResolved     = isResolved;
     }
 
@@ -95,26 +102,23 @@ public class BlockModel {
      */
     public BlockModel resolveMaterials() {
         Map<String, FaceMaterial> resolved = new HashMap<>(materials);
-
         for (String key : materialAliases.keySet()) {
             FaceMaterial mat = resolveAlias(key, materials, materialAliases, 0);
             if (mat != null) resolved.put(key, mat);
         }
-
         List<Element> resolvedElements = new ArrayList<>();
         for (Element element : elements) {
             resolvedElements.add(element.resolveMaterials(resolved));
         }
-
         return new BlockModel(id, null, resolvedElements, resolved,
-                Collections.emptyMap(), true);
+                Collections.emptyMap(), null, true);
     }
 
     private static FaceMaterial resolveAlias(String key,
                                               Map<String, FaceMaterial> direct,
                                               Map<String, String> aliases,
                                               int depth) {
-        if (depth > 16) return null; // cycle guard
+        if (depth > 16) return null;
         FaceMaterial mat = direct.get(key);
         if (mat != null) return mat;
         String alias = aliases.get(key);
@@ -125,20 +129,20 @@ public class BlockModel {
 
     /**
      * Merges this model with its parent. Child values always win.
-     * Elements: use parent's if we have none.
-     * Materials/aliases: parent provides defaults, child overrides.
+     * The child's {@link #materialsRef} takes priority; the parent's is used as
+     * a fallback so leaf models that only declare a ref inherit the parent's
+     * geometry without losing their own materials reference.
      */
     public BlockModel mergeWithParent(BlockModel parent) {
         List<Element> mergedElements = elements.isEmpty() ? parent.elements : elements;
-
         Map<String, FaceMaterial> mergedMaterials = new HashMap<>(parent.materials);
         mergedMaterials.putAll(this.materials);
-
         Map<String, String> mergedAliases = new HashMap<>(parent.materialAliases);
         mergedAliases.putAll(this.materialAliases);
-
+        // Child ref wins; fall back to parent ref if child has none
+        Identifier mergedRef = this.materialsRef != null ? this.materialsRef : parent.materialsRef;
         return new BlockModel(id, null, mergedElements, mergedMaterials,
-                mergedAliases, false);
+                mergedAliases, mergedRef, false);
     }
 
     // ===============================================================
@@ -150,9 +154,10 @@ public class BlockModel {
     public List<Element>         getElements()        { return elements; }
     public Map<String, FaceMaterial> getMaterials()   { return materials; }
     public Map<String, String>   getMaterialAliases() { return materialAliases; }
+    /** @return the {@code .strmat} reference identifier, or {@code null} if none. */
+    public Identifier            getMaterialsRef()    { return materialsRef; }
     public boolean               isResolved()         { return isResolved; }
     public boolean               hasParent()          { return parentId != null; }
-    public Identifier            getParentId_()       { return parentId; }
 
     // ===============================================================
     // Element
@@ -305,6 +310,7 @@ public class BlockModel {
         private final List<Element>             elements       = new ArrayList<>();
         private final Map<String, FaceMaterial> materials      = new HashMap<>();
         private final Map<String, String>       materialAliases = new HashMap<>();
+        private Identifier materialsRef;
 
         public Builder id(Identifier id)           { this.id       = id;       return this; }
         public Builder parent(Identifier parentId) { this.parentId = parentId; return this; }
@@ -317,12 +323,18 @@ public class BlockModel {
         }
 
         /**
-         * Adds a raw texture entry from JSON.
-         *
-         * <p>A plain string value ({@code "strata:textures/blocks/stone"}) is
-         * treated as an albedo-only material with all PBR channels at zero,
-         * keeping backwards compatibility with parent archetypes. A
-         * {@code "#variable"} value is stored as an alias.
+         * Sets the {@code .strmat} file reference. The loader will resolve this
+         * after constructing the raw model and inject the resulting material map.
+         */
+        public Builder materialsRef(Identifier ref) {
+            this.materialsRef = ref;
+            return this;
+        }
+
+        /**
+         * Adds a raw texture entry from JSON (legacy plain-string or alias format).
+         * A {@code "#variable"} value is stored as an alias; a plain string is a
+         * legacy albedo-only material (all PBR channels at builder defaults).
          */
         public Builder materialRaw(String name, String raw) {
             if (raw.startsWith("#")) {
@@ -341,7 +353,8 @@ public class BlockModel {
         }
 
         public BlockModel build() {
-            return new BlockModel(id, parentId, elements, materials, materialAliases, false);
+            return new BlockModel(id, parentId, elements, materials,
+                    materialAliases, materialsRef, false);
         }
     }
 }

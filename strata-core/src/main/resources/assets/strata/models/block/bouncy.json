@@ -1,0 +1,4 @@
+{
+  "parent": "strata:cube_all",
+  "materials": "strata:materials/blocks/bouncy"
+}

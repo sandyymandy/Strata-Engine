@@ -1,10 +1,4 @@
 {
   "parent": "strata:cube_all",
-  "textures": {
-    "all": {
-      "albedo":    "strata:textures/blocks/stone_brick",
-      "roughness": 0.80,
-      "metallic":  0.0
-    }
-  }
+  "materials": "strata:materials/blocks/stone_brick"
 }

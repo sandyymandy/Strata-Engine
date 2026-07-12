@@ -4,16 +4,28 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="Reworked the physics and integrated Jolt-JNI.">
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/physics/jolt/ChunkCollisionManager.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/physics/jolt/ChunkCollisionShape.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/physics/jolt/GreedyBoxMesher.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/physics/jolt/TerrainContactListener.java" afterDir="false" />
+    <list default="true" id="efac3024-2e23-4c11-a30f-527b267d647a" name="Changes" comment="Improved the chunk collisions.">
+      <change afterPath="$PROJECT_DIR$/joltjni.dll" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/StrmatLoader.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/materials/blocks/bouncy.strmat" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/materials/blocks/dirt.strmat" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/materials/blocks/grass.strmat" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/materials/blocks/honey.strmat" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/materials/blocks/ice.strmat" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/materials/blocks/stone.strmat" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/materials/blocks/stone_brick.strmat" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/bouncy.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/honey.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/ice.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/tools/BlockBench Plugin/.vscode/launch.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/strata-core/src/main/resources/tools/BlockBench Plugin/strata_engine_tool_kit.js" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/physics/PhysicsManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/physics/PhysicsManager.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/physics/jolt/BlockBodyFactory.java" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/physics/jolt/PhysicsWorld.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/helios/physics/jolt/PhysicsWorld.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/Block.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/Block.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModel.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModel.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModelLoader.java" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/java/engine/strata/core/world/block/model/BlockModelLoader.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/dirt.json" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/dirt.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/grass.json" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/grass.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/stone.json" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/stone.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/stone_brick.json" beforeDir="false" afterPath="$PROJECT_DIR$/strata-core/src/main/resources/assets/strata/models/block/stone_brick.json" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -72,18 +84,18 @@
   <component name="Git.Settings">
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
   </component>
-  <component name="GitHubPullRequestSearchHistory"><![CDATA[{
-  "lastFilter": {
-    "state": "OPEN",
-    "assignee": "sandyymandy"
+  <component name="GitHubPullRequestSearchHistory">{
+  &quot;lastFilter&quot;: {
+    &quot;state&quot;: &quot;OPEN&quot;,
+    &quot;assignee&quot;: &quot;sandyymandy&quot;
   }
-}]]></component>
-  <component name="GithubPullRequestsUISettings"><![CDATA[{
-  "selectedUrlAndAccountId": {
-    "url": "https://github.com/sandyymandy/Strata-Engine.git",
-    "accountId": "3ac71958-ba66-4d05-8b1d-db12326fecb7"
+}</component>
+  <component name="GithubPullRequestsUISettings">{
+  &quot;selectedUrlAndAccountId&quot;: {
+    &quot;url&quot;: &quot;https://github.com/sandyymandy/Strata-Engine.git&quot;,
+    &quot;accountId&quot;: &quot;3ac71958-ba66-4d05-8b1d-db12326fecb7&quot;
   }
-}]]></component>
+}</component>
   <component name="ProjectColorInfo">{
   &quot;associatedIndex&quot;: 0
 }</component>
@@ -92,31 +104,31 @@
     <option name="flattenModules" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent"><![CDATA[{
-  "keyToString": {
-    "Gradle.C:/Users/Sandyy/Documents/Idea Projects/Strata-Engine/build.gradle.executor": "Run",
-    "Gradle.Download Sources.executor": "Run",
-    "Gradle.Load Gradle Dependencies.executor": "Run",
-    "Gradle.Strata-Engine [:strata-core:engine.strata.core.dev.DevLauncher.main()].executor": "Run",
-    "Gradle.Strata-Engine [:strata-loader:dev.strata.loader.StrataMain.main()].executor": "Run",
-    "Gradle.Strata-Engine [:strata-loader:engine.strata.loader.StrataMain.main()].executor": "Run",
-    "Gradle.Strata-Engine [build].executor": "Run",
-    "Gradle.Strata-Engine [runDev].executor": "Run",
-    "Gradle.Strata-Engine [run].executor": "Run",
-    "Gradle.Strata-Engine.executor": "Run",
-    "ModuleVcsDetector.initialDetectionPerformed": "true",
-    "RunOnceActivity.ShowReadmeOnStart": "true",
-    "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
-    "RunOnceActivity.git.unshallow": "true",
-    "git-widget-placeholder": "master",
-    "kotlin-language-version-configured": "true",
-    "last_opened_file_path": "C:/Users/Sandyy/Documents/Idea Projects/Strata-Engine/strata-core/src/main/java/engine/helios/physics",
-    "project.structure.last.edited": "Modules",
-    "project.structure.proportion": "0.15",
-    "project.structure.side.proportion": "0.2",
-    "settings.editor.selected.configurable": "preferences.pluginManager"
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;Gradle.C:/Users/Sandyy/Documents/Idea Projects/Strata-Engine/build.gradle.executor&quot;: &quot;Run&quot;,
+    &quot;Gradle.Download Sources.executor&quot;: &quot;Run&quot;,
+    &quot;Gradle.Load Gradle Dependencies.executor&quot;: &quot;Run&quot;,
+    &quot;Gradle.Strata-Engine [:strata-core:engine.strata.core.dev.DevLauncher.main()].executor&quot;: &quot;Run&quot;,
+    &quot;Gradle.Strata-Engine [:strata-loader:dev.strata.loader.StrataMain.main()].executor&quot;: &quot;Run&quot;,
+    &quot;Gradle.Strata-Engine [:strata-loader:engine.strata.loader.StrataMain.main()].executor&quot;: &quot;Run&quot;,
+    &quot;Gradle.Strata-Engine [build].executor&quot;: &quot;Run&quot;,
+    &quot;Gradle.Strata-Engine [runDev].executor&quot;: &quot;Run&quot;,
+    &quot;Gradle.Strata-Engine [run].executor&quot;: &quot;Run&quot;,
+    &quot;Gradle.Strata-Engine.executor&quot;: &quot;Run&quot;,
+    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;master&quot;,
+    &quot;kotlin-language-version-configured&quot;: &quot;true&quot;,
+    &quot;last_opened_file_path&quot;: &quot;C:/Users/Sandyy/Documents/Idea Projects/Strata-Engine/strata-core/src/main/java/engine/helios/physics&quot;,
+    &quot;project.structure.last.edited&quot;: &quot;Modules&quot;,
+    &quot;project.structure.proportion&quot;: &quot;0.15&quot;,
+    &quot;project.structure.side.proportion&quot;: &quot;0.2&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;preferences.pluginManager&quot;
   }
-}]]></component>
+}</component>
   <component name="RecentsManager">
     <key name="CopyFile.RECENT_KEYS">
       <recent name="C:\Users\Sandyy\Documents\Idea Projects\Strata-Engine\strata-core\src\main\java\engine\helios\physics" />
@@ -444,7 +456,15 @@
       <option name="project" value="LOCAL" />
       <updated>1783588286497</updated>
     </task>
-    <option name="localTasksCounter" value="26" />
+    <task id="LOCAL-00026" summary="Improved the chunk collisions.">
+      <option name="closed" value="true" />
+      <created>1783644795919</created>
+      <option name="number" value="00026" />
+      <option name="presentableId" value="LOCAL-00026" />
+      <option name="project" value="LOCAL" />
+      <updated>1783644795919</updated>
+    </task>
+    <option name="localTasksCounter" value="27" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -459,7 +479,6 @@
     </option>
   </component>
   <component name="VcsManagerConfiguration">
-    <MESSAGE value="init" />
     <MESSAGE value="update" />
     <MESSAGE value="Added an Identifier" />
     <MESSAGE value="Commited files I forgot to" />
@@ -484,6 +503,7 @@
     <MESSAGE value="Improved the block materials system." />
     <MESSAGE value="Improved the shading." />
     <MESSAGE value="Reworked the physics and integrated Jolt-JNI." />
-    <option name="LAST_COMMIT_MESSAGE" value="Reworked the physics and integrated Jolt-JNI." />
+    <MESSAGE value="Improved the chunk collisions." />
+    <option name="LAST_COMMIT_MESSAGE" value="Improved the chunk collisions." />
   </component>
 </project>

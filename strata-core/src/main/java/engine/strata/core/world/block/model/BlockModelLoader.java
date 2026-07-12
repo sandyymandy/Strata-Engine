@@ -66,6 +66,9 @@ public class BlockModelLoader {
     private final Map<Identifier, BlockModel> modelCache    = new HashMap<>();
     private final Map<Identifier, BlockModel> resolvedCache = new HashMap<>();
 
+    /** Loads and caches {@code .strmat} material definition files. */
+    private final StrmatLoader strmatLoader = new StrmatLoader();
+
     // ===============================================================
     // Public API
     // ===============================================================
@@ -85,6 +88,7 @@ public class BlockModelLoader {
     public void clearCache() {
         modelCache.clear();
         resolvedCache.clear();
+        strmatLoader.clearCache();
         LOGGER.info("[BlockModelLoader] - Cache - Cleared.");
     }
 
@@ -132,19 +136,40 @@ public class BlockModelLoader {
             builder.parent(parseModelRef(json.get("parent").getAsString()));
         }
 
-        if (json.has("textures")) {
+        /*
+         * "materials" can be either:
+         *  - A string identifier pointing to a .strmat file:
+         *      "materials": "strata:materials/blocks/grass"
+         *    → stored as a materialsRef; the strmat is loaded during resolution.
+         *  - A JSON object with inline material entries (legacy / still supported):
+         *      "materials": { "all": { "albedo": "..." } }
+         *    → parsed directly into the materials map.
+         *
+         * "textures" (old plain-string format) is also still accepted for
+         * backwards compatibility with archetype parents.
+         */
+        if (json.has("materials")) {
+            JsonElement matsElem = json.get("materials");
+            if (matsElem.isJsonObject()) {
+                // Inline object format — parse each entry directly
+                JsonObject mats = matsElem.getAsJsonObject();
+                for (Map.Entry<String, JsonElement> entry : mats.entrySet()) {
+                    if (entry.getValue().isJsonObject()) {
+                        builder.material(entry.getKey(),
+                                parseMaterial(entry.getValue().getAsJsonObject()));
+                    } else {
+                        builder.materialRaw(entry.getKey(), entry.getValue().getAsString());
+                    }
+                }
+            } else {
+                // String reference to a .strmat file
+                builder.materialsRef(Identifier.of(matsElem.getAsString()));
+            }
+        } else if (json.has("textures")) {
+            // Legacy plain-string / alias format (archetype models like cube_all)
             JsonObject textures = json.getAsJsonObject("textures");
             for (Map.Entry<String, JsonElement> entry : textures.entrySet()) {
-                String name = entry.getKey();
-                JsonElement value = entry.getValue();
-
-                if (value.isJsonObject()) {
-                    // New PBR material object format
-                    builder.material(name, parseMaterial(value.getAsJsonObject()));
-                } else {
-                    // Legacy plain string: alias or albedo-only material
-                    builder.materialRaw(name, value.getAsString());
-                }
+                builder.materialRaw(entry.getKey(), entry.getValue().getAsString());
             }
         }
 
@@ -293,8 +318,28 @@ public class BlockModelLoader {
         if (model == null) return makeMissingModel(modelId);
 
         BlockModel merged = getRawMerged(modelId);
-        BlockModel resolved = merged.resolveMaterials();
 
+        /*
+         * If the merged model (or any ancestor) references a .strmat file, load
+         * its material map and inject it into the merged model now — before alias
+         * resolution — so face variable references like "#top" can resolve to the
+         * strmat-supplied FaceMaterials.
+         */
+        if (merged.getMaterialsRef() != null) {
+            Map<String, FaceMaterial> strmatMaterials =
+                    strmatLoader.load(merged.getMaterialsRef());
+            if (!strmatMaterials.isEmpty()) {
+                // Merge: strmat supplies base values, any inline materials override
+                Map<String, FaceMaterial> combined =
+                        new java.util.HashMap<>(strmatMaterials);
+                combined.putAll(merged.getMaterials()); // inline wins
+                merged = new BlockModel(
+                        merged.getId(), null, merged.getElements(),
+                        combined, merged.getMaterialAliases(), null, false);
+            }
+        }
+
+        BlockModel resolved = merged.resolveMaterials();
         resolvedCache.put(modelId, resolved);
         return resolved;
     }
@@ -380,7 +425,7 @@ public class BlockModelLoader {
                 java.util.Collections.singletonList(
                         new BlockModel.Element(
                                 new Vector3f(0,0,0), new Vector3f(16,16,16), faces)),
-                mats, java.util.Collections.emptyMap(), true);
+                mats, java.util.Collections.emptyMap(), null, true);
     }
 
     // ===============================================================
