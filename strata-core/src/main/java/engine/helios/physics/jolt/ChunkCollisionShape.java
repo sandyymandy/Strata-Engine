@@ -1,8 +1,11 @@
 package engine.helios.physics.jolt;
 
+import com.github.stephengold.joltjni.BoxShape;
 import com.github.stephengold.joltjni.ShapeRefC;
 import com.github.stephengold.joltjni.StaticCompoundShapeSettings;
 import com.github.stephengold.joltjni.Vec3;
+import com.github.stephengold.joltjni.readonly.ConstShape;
+import engine.strata.core.util.math.AABB;
 
 import java.util.List;
 
@@ -11,88 +14,112 @@ import java.util.List;
 // ===============================================================
 
 /**
- * The baked collision shape for one chunk section: a single Jolt
- * {@link ShapeRefC} compound of greedy-merged boxes, plus the parallel array
- * mapping each sub-shape index to its {@link PhysicsMaterialType}.
+ * The baked collision shape for one chunk section: one Jolt
+ * {@link ShapeRefC} compound containing both greedy-merged full-cube boxes
+ * and individual per-AABB sub-shapes for non-full-cube blocks (stairs, slabs,
+ * fences, etc.), plus a parallel material array for the contact listener.
  *
- * <p>This is the immutable product handed from the background rebuild worker to
- * the tick thread. Building the native compound is the expensive part and is
- * done off the tick thread; installing it is a single {@code setShape} call.
- * Because the compound sub-shapes are added in list order, sub-shape index
- * {@code i} corresponds to {@code materials[i]}, which is exactly the lookup the
- * {@link TerrainContactListener} needs to give a dynamic body the right friction
- * for the specific box it touched.
- *
- * <p>The shape holds a native reference and must be released with {@link #close()}
- * once it is no longer installed on any body. A section may be empty (all air);
- * in that case {@link #isEmpty()} is true, {@link #shape()} is {@code null}, and
- * no body should be created.
+ * <p>Sub-shapes are added in list order. The sub-shape index decoded from a
+ * Jolt contact manifold ({@code index = (-subShapeId) - 1}) indexes directly
+ * into {@code materials[]} for O(1) material lookup without any hash tables.
  */
 public final class ChunkCollisionShape implements AutoCloseable {
 
-    /** Half-extent of a single block cell in world units. */
     private static final float HALF_CELL = 0.5f;
 
     private final ShapeRefC shape;
     private final PhysicsMaterialType[] materials;
     private boolean closed;
 
-    // ═══════════════════════════════════════════════════════════════════════
-    // Construction
-    // ═══════════════════════════════════════════════════════════════════════
-
     private ChunkCollisionShape(ShapeRefC shape, PhysicsMaterialType[] materials) {
         this.shape = shape;
         this.materials = materials;
     }
 
+    // ═══════════════════════════════════════════════════════════════════════
+    // Baking
+    // ═══════════════════════════════════════════════════════════════════════
+
     /**
-     * Bakes a compound collision shape from a list of merged boxes, positioned in
-     * the section's local space (origin at the section's minimum corner).
-     *
-     * <p>Each box becomes one {@link com.github.stephengold.joltjni.BoxShape}
-     * sub-shape, sized to the box's cell extents and translated to the box's
-     * centre. The sub-shape index equals the box's position in the list, so the
-     * returned shape's {@code materials[i]} is the material of sub-shape {@code i}.
-     *
-     * <p>Returns an empty, shapeless instance when the box list is empty, so
-     * callers can uniformly test {@link #isEmpty()} rather than special-casing
-     * air sections.
-     *
-     * @param boxes the greedy-merged boxes in section-local cell coordinates.
-     * @return the baked shape; {@link #isEmpty()} if {@code boxes} is empty.
+     * Convenience overload for the no-individual, no-offset case.
      */
     public static ChunkCollisionShape bake(List<GreedyBoxMesher.Box> boxes) {
-        if (boxes.isEmpty()) {
+        return bake(boxes, 0, List.of());
+    }
+
+    /**
+     * Bakes a compound collision shape from greedy-merged boxes plus optional
+     * individual non-full-cube block sub-shapes.
+     *
+     * <p>The {@code gridOffset} accounts for the ghost-block expansion: boxes
+     * from the greedy mesher are positioned in expanded-grid-local space (origin
+     * at {@code (sectionMin - SECTION_EXPAND)}). Subtracting {@code gridOffset}
+     * converts them to section-local space so block geometry aligns with the
+     * body origin placed at the section minimum corner.
+     *
+     * <p>Individual sub-shapes are already in section-local space (computed
+     * during sampling; see {@link ChunkCollisionManager.IndividualSubShape}) and
+     * require no offset correction.
+     *
+     * @param mergedBoxes greedy-merged boxes in expanded-grid-local coordinates.
+     * @param gridOffset  number of ghost-block rows prepended ({@code SECTION_EXPAND}).
+     * @param individuals non-full-cube blocks to add as exact AABB sub-shapes.
+     * @return the baked shape; {@link #isEmpty()} when no collidable geometry exists.
+     */
+    public static ChunkCollisionShape bake(List<GreedyBoxMesher.Box> mergedBoxes,
+                                           int gridOffset,
+                                           List<ChunkCollisionManager.IndividualSubShape> individuals) {
+        int totalBoxes = mergedBoxes.size();
+        for (ChunkCollisionManager.IndividualSubShape sub : individuals) {
+            totalBoxes += sub.boxes().size();
+        }
+
+        if (totalBoxes == 0) {
             return new ChunkCollisionShape(null, new PhysicsMaterialType[0]);
         }
 
         StaticCompoundShapeSettings settings = new StaticCompoundShapeSettings();
-        PhysicsMaterialType[] materials = new PhysicsMaterialType[boxes.size()];
+        PhysicsMaterialType[] materials = new PhysicsMaterialType[totalBoxes];
+        int idx = 0;
 
-        for (int i = 0; i < boxes.size(); i++) {
-            GreedyBoxMesher.Box box = boxes.get(i);
-            materials[i] = box.material();
-
+        /*
+         * Add greedy-merged full-cube boxes. The gridOffset subtraction converts
+         * expanded-grid-local centres to section-local so ghost-block sub-shapes
+         * land at negative local positions (overlapping the adjacent body).
+         */
+        for (GreedyBoxMesher.Box box : mergedBoxes) {
             float halfX = box.sizeX() * HALF_CELL;
             float halfY = box.sizeY() * HALF_CELL;
             float halfZ = box.sizeZ() * HALF_CELL;
+            float centerX = box.minX() + halfX - gridOffset;
+            float centerY = box.minY() + halfY - gridOffset;
+            float centerZ = box.minZ() + halfZ - gridOffset;
 
-            /*
-             * The box spans cells [minX, maxX] inclusive, i.e. world span
-             * [minX, maxX+1). Its centre is therefore at minX + sizeX/2. The
-             * BoxShape is centred on its own origin, so it is translated to that
-             * centre inside the compound.
-             */
-            float centerX = box.minX() + halfX;
-            float centerY = box.minY() + halfY;
-            float centerZ = box.minZ() + halfZ;
-
-            com.github.stephengold.joltjni.BoxShape boxShape =
-                    new com.github.stephengold.joltjni.BoxShape(new Vec3(halfX, halfY, halfZ));
-            settings.addShape(centerX, centerY, centerZ,
-                    (com.github.stephengold.joltjni.readonly.ConstShape) boxShape);
+            BoxShape boxShape = new BoxShape(new Vec3(halfX, halfY, halfZ));
+            settings.addShape(centerX, centerY, centerZ, (ConstShape) boxShape);
             boxShape.close();
+            materials[idx++] = box.material();
+        }
+
+        /*
+         * Add individual non-full-cube blocks. Each AABB is in block-local space
+         * [0, 1]; we translate it to section-local space using the block's
+         * section-local position (which may be negative for ghost blocks).
+         */
+        for (ChunkCollisionManager.IndividualSubShape sub : individuals) {
+            for (AABB aabb : sub.boxes()) {
+                float halfX = (float) ((aabb.getMaxX() - aabb.getMinX()) * 0.5);
+                float halfY = (float) ((aabb.getMaxY() - aabb.getMinY()) * 0.5);
+                float halfZ = (float) ((aabb.getMaxZ() - aabb.getMinZ()) * 0.5);
+                float centerX = sub.sectionLocalX() + (float) aabb.getMinX() + halfX;
+                float centerY = sub.sectionLocalY() + (float) aabb.getMinY() + halfY;
+                float centerZ = sub.sectionLocalZ() + (float) aabb.getMinZ() + halfZ;
+
+                BoxShape boxShape = new BoxShape(new Vec3(halfX, halfY, halfZ));
+                settings.addShape(centerX, centerY, centerZ, (ConstShape) boxShape);
+                boxShape.close();
+                materials[idx++] = sub.material();
+            }
         }
 
         com.github.stephengold.joltjni.ShapeResult result = settings.create();
@@ -100,11 +127,10 @@ public final class ChunkCollisionShape implements AutoCloseable {
             String error = result.getError();
             settings.close();
             throw new PhysicsInitException(
-                    "[ChunkCollisionShape] - Error - Failed to build chunk compound shape: " + error);
+                    "[ChunkCollisionShape] - Error - Compound build failed: " + error);
         }
         ShapeRefC built = result.get();
         settings.close();
-
         return new ChunkCollisionShape(built, materials);
     }
 
@@ -112,47 +138,20 @@ public final class ChunkCollisionShape implements AutoCloseable {
     // Access
     // ═══════════════════════════════════════════════════════════════════════
 
-    /** @return {@code true} if the section had no collidable blocks. */
-    public boolean isEmpty() {
-        return shape == null;
-    }
+    public boolean isEmpty() { return shape == null; }
+    public ShapeRefC shape() { return shape; }
 
-    /** @return the native compound shape reference, or {@code null} if empty. */
-    public ShapeRefC shape() {
-        return shape;
-    }
-
-    /**
-     * Resolves the material of a sub-shape by index.
-     *
-     * @param subShapeIndex the compound sub-shape index, as reported by Jolt.
-     * @return the material, or {@code null} if the index is out of range.
-     */
     public PhysicsMaterialType materialForSubShape(int subShapeIndex) {
-        if (subShapeIndex < 0 || subShapeIndex >= materials.length) {
-            return null;
-        }
+        if (subShapeIndex < 0 || subShapeIndex >= materials.length) return null;
         return materials[subShapeIndex];
     }
 
-    /** @return the number of sub-shapes (merged boxes) in the compound. */
-    public int subShapeCount() {
-        return materials.length;
-    }
+    public int subShapeCount() { return materials.length; }
 
-    // ═══════════════════════════════════════════════════════════════════════
-    // Teardown
-    // ═══════════════════════════════════════════════════════════════════════
-
-    /** Releases the native shape reference. Idempotent. */
     @Override
     public void close() {
-        if (closed) {
-            return;
-        }
+        if (closed) return;
         closed = true;
-        if (shape != null) {
-            shape.close();
-        }
+        if (shape != null) shape.close();
     }
 }

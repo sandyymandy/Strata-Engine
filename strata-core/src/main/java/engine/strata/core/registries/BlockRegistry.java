@@ -1,5 +1,7 @@
 package engine.strata.core.registries;
 
+import engine.strata.core.util.math.AABB;
+import java.util.List;
 import engine.strata.api.registry.Identifier;
 import engine.strata.api.registry.Registry;
 import engine.strata.core.util.CoreLogger;
@@ -74,6 +76,38 @@ public final class BlockRegistry {
     public static final Block BOUNCY =
             register("bouncy", true, true, engine.helios.physics.jolt.PhysicsMaterialType.BOUNCY);
 
+    /**
+     * A rough, grip-heavy surface: very high friction, no bounce. Entities
+     * stop almost immediately when walking on it.
+     */
+    public static final Block ROUGH =
+            register("rough", true, true, engine.helios.physics.jolt.PhysicsMaterialType.ROUGH);
+
+    // ─── Decorative / structural blocks with non-full collision ──────────
+    /** Horizontal slab occupying the lower half of a block space. Collision from model. */
+    public static final Block SLAB = registerModelCollision("slab", false, true, null);
+
+    /** Stair block: lower slab + back upper quarter step. Collision from model. */
+    public static final Block STAIR = registerModelCollision("stair", false, true, null);
+
+    /** Thin fence post: narrow column. Collision from model. */
+    public static final Block FENCE = registerModelCollision("fence", false, true, null);
+
+    /**
+     * Sign — decorative only, the physical post is too thin to matter.
+     * {@code collidable=false} means the physics system skips it entirely.
+     */
+    public static final Block SIGN = register("sign", false, false);
+
+    /** Flower / cross — purely decorative, no collision. */
+    public static final Block FLOWER = register("flower", false, false);
+
+    /** Torch — small flat base, effectively no player collision. */
+    public static final Block TORCH = register("torch", false, false);
+
+    /** Anvil — slightly inset from each side. Collision from model. */
+    public static final Block ANVIL = registerModelCollision("anvil", false, true, null);
+
     // ===============================================================
     // Registration
     // ===============================================================
@@ -101,6 +135,36 @@ public final class BlockRegistry {
         return finishRegister(id, block);
     }
 
+    /**
+     * Registers a block with a custom list of block-local collision AABBs, used
+     * for non-full-cube shapes such as slabs, stairs, and fences.
+     */
+    private static Block registerWithShape(String path, boolean fullBlock, boolean collidable,
+                                           engine.helios.physics.jolt.PhysicsMaterialType physicsMaterial,
+                                           List<AABB> collisionBoxes) {
+        Identifier id = Identifier.of(Identifier.ENGINE_NAMESPACE, path);
+        Block block = new Block(id, null, null, fullBlock, collidable,
+                physicsMaterial != null ? physicsMaterial : engine.helios.physics.jolt.PhysicsMaterialType.SOLID,
+                collisionBoxes);
+        return finishRegister(id, block);
+    }
+
+    /**
+     * Registers a block whose collision boxes will be derived from its visual
+     * model elements at {@link #resolveModels} time. Until then the block uses
+     * its default (full unit cube for collidable blocks). Use this for any block
+     * whose shape is not a plain full cube — slabs, stairs, fences, anvils — so
+     * the collision geometry stays in sync with the visual model automatically.
+     */
+    private static Block registerModelCollision(String path, boolean fullBlock, boolean collidable,
+                                                engine.helios.physics.jolt.PhysicsMaterialType physicsMaterial) {
+        Identifier id = Identifier.of(Identifier.ENGINE_NAMESPACE, path);
+        Block block = new Block(id, null, null, fullBlock, collidable,
+                physicsMaterial != null ? physicsMaterial : engine.helios.physics.jolt.PhysicsMaterialType.SOLID,
+                true /* deriveCollisionFromModel */);
+        return finishRegister(id, block);
+    }
+
     /** Registers a non-rendered block (no model, no material), such as air. */
     private static Block registerModelless(String path, boolean fullBlock, boolean collidable) {
         Identifier id = Identifier.of(Identifier.ENGINE_NAMESPACE, path);
@@ -124,6 +188,7 @@ public final class BlockRegistry {
      * @param loader the block-model loader.
      */
     public static void resolveModels(engine.strata.core.world.block.model.BlockModelLoader loader) {
+        int modelCollisionCount = 0;
         for (Block block : BY_NUMERIC_ID) {
             if (block == AIR) {
                 continue;
@@ -131,8 +196,18 @@ public final class BlockRegistry {
             var model = loader.loadModel(block.getModelId());
             block.setMaterial(
                     engine.strata.core.world.block.model.BlockModelMaterial.fromModel(model));
+            /*
+             * Derive per-block collision boxes from the model's element geometry
+             * for blocks registered with registerModelCollision(). Each element's
+             * from/to in 0-16 model space is converted to 0-1 block-local space.
+             */
+            if (block.isDeriveCollisionFromModel()) {
+                block.resolveCollisionFromModel(model);
+                modelCollisionCount++;
+            }
         }
-        LOG.info("[BlockRegistry] - Models - Resolved materials for {} blocks", BY_NUMERIC_ID.size());
+        LOG.info("[BlockRegistry] - Models - Resolved materials for {} blocks ({} model-collision)",
+                BY_NUMERIC_ID.size(), modelCollisionCount);
     }
 
     // ===============================================================

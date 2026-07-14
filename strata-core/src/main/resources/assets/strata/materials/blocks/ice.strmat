@@ -2,7 +2,7 @@
   "materials": {
     "all": {
       "albedo":    "strata:textures/blocks/ice",
-      "roughness": 0.05,
+      "roughness": 0.04,
       "metallic":  0.0
     }
   }

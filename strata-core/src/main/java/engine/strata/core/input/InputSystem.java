@@ -6,6 +6,7 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 // ===============================================================
 // InputSystem
@@ -46,6 +47,14 @@ public final class InputSystem {
 
     private boolean cursorCaptured = false;
 
+    /**
+     * Accumulated scroll wheel delta since the last {@link #consumeScrollDelta()}
+     * call. Positive = scroll up, negative = scroll down. Written by the GLFW
+     * callback and read on the tick thread; {@link AtomicInteger} makes the
+     * cross-thread hand-off safe without locking.
+     */
+    private static final AtomicInteger scrollAccumulator = new AtomicInteger(0);
+
     // ===============================================================
     // Construction
     // ===============================================================
@@ -68,6 +77,17 @@ public final class InputSystem {
     /** @return a mouse code placed in the shared key/button keyspace. */
     public static int ofMouse(int button) {
         return MOUSE_OFFSET + button;
+    }
+
+    /**
+     * Returns the accumulated scroll-wheel delta since the last call and resets
+     * the accumulator to zero. Positive = scrolled up, negative = scrolled down.
+     *
+     * <p>Call once per tick (from entity logic or the client back-end) so that
+     * each tick's scroll events are consumed exactly once.
+     */
+    public static int consumeScrollDelta() {
+        return scrollAccumulator.getAndSet(0);
     }
 
     // ===============================================================
@@ -127,6 +147,17 @@ public final class InputSystem {
      */
     public void setCursorCaptured(boolean captured) {
         this.cursorCaptured = captured;
+        /*
+         * Scroll wheel: accumulate vertical scroll ticks. One notch of a
+         * standard wheel produces yoffset = ±1.0; trackpads may produce
+         * fractional values, so we round to the nearest integer per event.
+         */
+        GLFW.glfwSetScrollCallback(window, (win, xoffset, yoffset) -> {
+            if (yoffset != 0.0) {
+                scrollAccumulator.addAndGet((int) Math.signum(yoffset));
+            }
+        });
+
         GLFW.glfwSetInputMode(window, GLFW.GLFW_CURSOR,
                 captured ? GLFW.GLFW_CURSOR_DISABLED : GLFW.GLFW_CURSOR_NORMAL);
         cursorInitialized = false;
