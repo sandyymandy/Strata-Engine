@@ -7,6 +7,8 @@ import com.github.stephengold.joltjni.Vec3;
 import com.github.stephengold.joltjni.readonly.ConstShape;
 import engine.strata.core.util.math.AABB;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 // ===============================================================
@@ -14,14 +16,14 @@ import java.util.List;
 // ===============================================================
 
 /**
- * The baked collision shape for one chunk section: one Jolt
- * {@link ShapeRefC} compound containing both greedy-merged full-cube boxes
- * and individual per-AABB sub-shapes for non-full-cube blocks (stairs, slabs,
- * fences, etc.), plus a parallel material array for the contact listener.
+ * The baked collision shape for one chunk section: one Jolt {@link ShapeRefC}
+ * compound containing both greedy-merged full-cube boxes and individual
+ * per-AABB sub-shapes for non-full-cube blocks, plus a parallel material array
+ * for the contact listener.
  *
- * <p>Sub-shapes are added in list order. The sub-shape index decoded from a
- * Jolt contact manifold ({@code index = (-subShapeId) - 1}) indexes directly
- * into {@code materials[]} for O(1) material lookup without any hash tables.
+ * <p>A snapshot of the source box geometry is retained in
+ * {@link #debugBoxes()} so the debug renderer can draw the collision mesh
+ * without going back through Jolt (which would require native decomposition).
  */
 public final class ChunkCollisionShape implements AutoCloseable {
 
@@ -29,20 +31,29 @@ public final class ChunkCollisionShape implements AutoCloseable {
 
     private final ShapeRefC shape;
     private final PhysicsMaterialType[] materials;
-    private boolean closed;
-
-    private ChunkCollisionShape(ShapeRefC shape, PhysicsMaterialType[] materials) {
-        this.shape = shape;
-        this.materials = materials;
-    }
-
-    // ═══════════════════════════════════════════════════════════════════════
-    // Baking
-    // ═══════════════════════════════════════════════════════════════════════
 
     /**
-     * Convenience overload for the no-individual, no-offset case.
+     * CPU-side snapshot of all AABB geometry baked into this shape, in
+     * section-local space (origin = section minimum corner). Used by the debug
+     * renderer; the list is empty when the shape was built with no geometry.
      */
+    private final List<AABB> debugBoxes;
+
+    private boolean closed;
+
+    private ChunkCollisionShape(ShapeRefC shape,
+                                PhysicsMaterialType[] materials,
+                                List<AABB> debugBoxes) {
+        this.shape      = shape;
+        this.materials  = materials;
+        this.debugBoxes = Collections.unmodifiableList(debugBoxes);
+    }
+
+    // ===============================================================
+    // Baking
+    // ===============================================================
+
+    /** Convenience overload — no ghost-offset, no individuals. */
     public static ChunkCollisionShape bake(List<GreedyBoxMesher.Box> boxes) {
         return bake(boxes, 0, List.of());
     }
@@ -51,20 +62,10 @@ public final class ChunkCollisionShape implements AutoCloseable {
      * Bakes a compound collision shape from greedy-merged boxes plus optional
      * individual non-full-cube block sub-shapes.
      *
-     * <p>The {@code gridOffset} accounts for the ghost-block expansion: boxes
-     * from the greedy mesher are positioned in expanded-grid-local space (origin
-     * at {@code (sectionMin - SECTION_EXPAND)}). Subtracting {@code gridOffset}
-     * converts them to section-local space so block geometry aligns with the
-     * body origin placed at the section minimum corner.
-     *
-     * <p>Individual sub-shapes are already in section-local space (computed
-     * during sampling; see {@link ChunkCollisionManager.IndividualSubShape}) and
-     * require no offset correction.
-     *
      * @param mergedBoxes greedy-merged boxes in expanded-grid-local coordinates.
-     * @param gridOffset  number of ghost-block rows prepended ({@code SECTION_EXPAND}).
-     * @param individuals non-full-cube blocks to add as exact AABB sub-shapes.
-     * @return the baked shape; {@link #isEmpty()} when no collidable geometry exists.
+     * @param gridOffset  ghost-block rows prepended ({@code SECTION_EXPAND}).
+     * @param individuals non-full-cube blocks as exact AABB sub-shapes.
+     * @return the baked shape; {@link #isEmpty()} when no collidable geometry.
      */
     public static ChunkCollisionShape bake(List<GreedyBoxMesher.Box> mergedBoxes,
                                            int gridOffset,
@@ -75,22 +76,18 @@ public final class ChunkCollisionShape implements AutoCloseable {
         }
 
         if (totalBoxes == 0) {
-            return new ChunkCollisionShape(null, new PhysicsMaterialType[0]);
+            return new ChunkCollisionShape(null, new PhysicsMaterialType[0], List.of());
         }
 
         StaticCompoundShapeSettings settings = new StaticCompoundShapeSettings();
-        PhysicsMaterialType[] materials = new PhysicsMaterialType[totalBoxes];
+        PhysicsMaterialType[] materials      = new PhysicsMaterialType[totalBoxes];
+        List<AABB> debugBoxes                = new ArrayList<>(totalBoxes);
         int idx = 0;
 
-        /*
-         * Add greedy-merged full-cube boxes. The gridOffset subtraction converts
-         * expanded-grid-local centres to section-local so ghost-block sub-shapes
-         * land at negative local positions (overlapping the adjacent body).
-         */
         for (GreedyBoxMesher.Box box : mergedBoxes) {
-            float halfX = box.sizeX() * HALF_CELL;
-            float halfY = box.sizeY() * HALF_CELL;
-            float halfZ = box.sizeZ() * HALF_CELL;
+            float halfX   = box.sizeX() * HALF_CELL;
+            float halfY   = box.sizeY() * HALF_CELL;
+            float halfZ   = box.sizeZ() * HALF_CELL;
             float centerX = box.minX() + halfX - gridOffset;
             float centerY = box.minY() + halfY - gridOffset;
             float centerZ = box.minZ() + halfZ - gridOffset;
@@ -99,18 +96,18 @@ public final class ChunkCollisionShape implements AutoCloseable {
             settings.addShape(centerX, centerY, centerZ, (ConstShape) boxShape);
             boxShape.close();
             materials[idx++] = box.material();
+
+            // Snapshot in section-local space for the debug renderer
+            debugBoxes.add(new AABB(
+                    centerX - halfX, centerY - halfY, centerZ - halfZ,
+                    centerX + halfX, centerY + halfY, centerZ + halfZ));
         }
 
-        /*
-         * Add individual non-full-cube blocks. Each AABB is in block-local space
-         * [0, 1]; we translate it to section-local space using the block's
-         * section-local position (which may be negative for ghost blocks).
-         */
         for (ChunkCollisionManager.IndividualSubShape sub : individuals) {
             for (AABB aabb : sub.boxes()) {
-                float halfX = (float) ((aabb.getMaxX() - aabb.getMinX()) * 0.5);
-                float halfY = (float) ((aabb.getMaxY() - aabb.getMinY()) * 0.5);
-                float halfZ = (float) ((aabb.getMaxZ() - aabb.getMinZ()) * 0.5);
+                float halfX   = (float) ((aabb.getMaxX() - aabb.getMinX()) * 0.5);
+                float halfY   = (float) ((aabb.getMaxY() - aabb.getMinY()) * 0.5);
+                float halfZ   = (float) ((aabb.getMaxZ() - aabb.getMinZ()) * 0.5);
                 float centerX = sub.sectionLocalX() + (float) aabb.getMinX() + halfX;
                 float centerY = sub.sectionLocalY() + (float) aabb.getMinY() + halfY;
                 float centerZ = sub.sectionLocalZ() + (float) aabb.getMinZ() + halfZ;
@@ -119,6 +116,10 @@ public final class ChunkCollisionShape implements AutoCloseable {
                 settings.addShape(centerX, centerY, centerZ, (ConstShape) boxShape);
                 boxShape.close();
                 materials[idx++] = sub.material();
+
+                debugBoxes.add(new AABB(
+                        centerX - halfX, centerY - halfY, centerZ - halfZ,
+                        centerX + halfX, centerY + halfY, centerZ + halfZ));
             }
         }
 
@@ -131,15 +132,21 @@ public final class ChunkCollisionShape implements AutoCloseable {
         }
         ShapeRefC built = result.get();
         settings.close();
-        return new ChunkCollisionShape(built, materials);
+        return new ChunkCollisionShape(built, materials, debugBoxes);
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
+    // ===============================================================
     // Access
-    // ═══════════════════════════════════════════════════════════════════════
+    // ===============================================================
 
-    public boolean isEmpty() { return shape == null; }
-    public ShapeRefC shape() { return shape; }
+    public boolean isEmpty()      { return shape == null; }
+    public ShapeRefC shape()      { return shape; }
+
+    /**
+     * @return CPU-side AABB snapshot in section-local space for debug
+     *         rendering. Empty when the shape has no geometry.
+     */
+    public List<AABB> debugBoxes() { return debugBoxes; }
 
     public PhysicsMaterialType materialForSubShape(int subShapeIndex) {
         if (subShapeIndex < 0 || subShapeIndex >= materials.length) return null;

@@ -70,7 +70,9 @@ final class DeferredPasses {
                        Camera camera,
                        SceneLighting lighting,
                        long bindlessSet,
-                       long materialSet) {
+                       long materialSet,
+                       UiPass uiPass,
+                       engine.helios.rendering.rendering.frame.UiDrawData uiData) {
         int width = gBuffer.width();
         int height = gBuffer.height();
 
@@ -80,7 +82,8 @@ final class DeferredPasses {
         recordGeometry(cmd, gBuffer, width, height, frameIndex, pipelines, resources,
                 drawList, bindlessSet, materialSet);
         recordLighting(cmd, gBuffer, width, height, frameIndex, pipelines, resources);
-        recordPresent(cmd, gBuffer, swapchain, imageIndex, width, height, pipelines, resources, lighting);
+        recordPresent(cmd, gBuffer, swapchain, imageIndex, width, height, pipelines, resources,
+                lighting, uiPass, uiData, frameIndex, bindlessSet);
     }
 
     // ===============================================================
@@ -203,7 +206,11 @@ final class DeferredPasses {
                                       int width, int height,
                                       DeferredPipelines pipelines,
                                       DeferredFrameResources resources,
-                                      SceneLighting lighting) {
+                                      SceneLighting lighting,
+                                      UiPass uiPass,
+                                      engine.helios.rendering.rendering.frame.UiDrawData uiData,
+                                      int frameIndex,
+                                      long bindlessSet) {
         transitionColorToShaderRead(cmd, gBuffer.light().image());
 
         long swapImage = swapchain.images()[imageIndex];
@@ -231,6 +238,12 @@ final class DeferredPasses {
                     VK_SHADER_STAGE_FRAGMENT_BIT, 0, pushData);
 
             vkCmdDraw(cmd, 3, 1, 0, 0);
+
+            // UI overlay: same swapchain attachment, alpha-blended on top.
+            if (uiPass != null && uiData != null && !uiData.isEmpty()) {
+                uiPass.record(cmd, frameIndex, uiData, pipelines, bindlessSet, width, height);
+            }
+
             vkCmdEndRendering(cmd);
         }
 

@@ -47,6 +47,7 @@ public final class StrataClient {
     private final HeliosRenderEngine engine;
     private final InputSystem input;
     private final MaterialRegistry materials;
+    private final engine.strata.core.debug.DebugRenderer debugRenderer;
     private final ClientBackEnd backEnd;
     private final ClientFrontEnd frontEnd;
 
@@ -70,10 +71,16 @@ public final class StrataClient {
         this.input = new InputSystem(engine.windowHandle());
 
         this.materials = new MaterialRegistry();
+        // DebugRenderer must exist before bakeMaterials() so it can register its materials.
+        this.debugRenderer = new engine.strata.core.debug.DebugRenderer(engine, null);
         bakeMaterials();
 
+        // UI system resolves the white texture from the baked bindless table.
+        engine.strata.core.ui.UiManager uiManager = new engine.strata.core.ui.UiManager(engine);
+        uiManager.init();
+
         this.backEnd = new ClientBackEnd(input, materials, System.currentTimeMillis());
-        this.frontEnd = new ClientFrontEnd(engine, input, backEnd.getWorld());
+        this.frontEnd = new ClientFrontEnd(engine, input, backEnd.getWorld(), debugRenderer, uiManager);
         this.frontEnd.focusOn(backEnd.getPlayer());
 
         LOG.info("[StrataClient] - Init - Client constructed");
@@ -93,21 +100,15 @@ public final class StrataClient {
      */
     private void bakeMaterials() {
         engine.useShaderPack(ShaderPack.DEFAULT);
-
-        // Resolve every block's JSON model into its per-face PBR material first,
-        // now that the resource system is installed. This fills in the material
-        // each block exposes to the mesher below.
         BlockRegistry.resolveModels(new engine.strata.core.world.block.model.BlockModelLoader());
-
         for (Block block : BlockRegistry.getAll()) {
             BlockMaterial material = block.getMaterial();
-            if (material == null) {
-                continue;
-            }
+            if (material == null) continue;
             for (int face = 0; face < BlockMaterial.FACE_COUNT; face++) {
                 materials.register(material.face(face));
             }
         }
+        debugRenderer.initMaterials(materials, engine);
         materials.bake(engine);
     }
 
@@ -136,7 +137,7 @@ public final class StrataClient {
             float partialTicks = clock.partialTicks();
             float deltaSeconds = clock.frameDeltaSeconds();
 
-            frontEnd.beginFrame();
+            frontEnd.beginFrame(partialTicks);
             frontEnd.render(partialTicks, deltaSeconds);
 
             engine.pollEvents();
@@ -184,5 +185,20 @@ public final class StrataClient {
 
     public ClientFrontEnd getFrontEnd() {
         return frontEnd;
+    }
+
+    /**
+     * Sets the active UI panel, e.g. {@code client.setPanel(new DebugHudPanel(...))}.
+     * The debug HUD (F3) takes visual precedence over a game panel when shown.
+     *
+     * @param panel the panel to display, or {@code null} to clear.
+     */
+    public void setPanel(engine.strata.core.ui.Panel panel) {
+        frontEnd.setPanel(panel);
+    }
+
+    /** @return the current game panel, or {@code null}. */
+    public engine.strata.core.ui.Panel getPanel() {
+        return frontEnd.getPanel();
     }
 }

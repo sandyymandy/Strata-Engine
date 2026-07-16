@@ -28,6 +28,8 @@ public final class Block {
     private final Identifier id;
     private final Identifier modelId;
     private BlockMaterial material;
+    /** The fully resolved model, set by {@code BlockRegistry.resolveModels()}. */
+    private engine.strata.core.world.block.model.BlockModel resolvedModel;
     private final boolean fullBlock;
     private final boolean collidable;
     private final PhysicsMaterialType physicsMaterial;
@@ -164,6 +166,19 @@ public final class Block {
      * @return the per-face material assignment for this block, or {@code null}
      *         for non-rendered blocks such as air, or before models are resolved.
      */
+    /**
+     * @return the fully resolved {@link engine.strata.core.world.block.model.BlockModel},
+     *         available after {@code BlockRegistry.resolveModels()} has run.
+     */
+    public engine.strata.core.world.block.model.BlockModel getResolvedModel() {
+        return resolvedModel;
+    }
+
+    /** Called once by {@code BlockRegistry.resolveModels()}. */
+    public void setResolvedModel(engine.strata.core.world.block.model.BlockModel model) {
+        this.resolvedModel = model;
+    }
+
     public BlockMaterial getMaterial() {
         return material;
     }

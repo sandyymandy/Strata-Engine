@@ -126,4 +126,13 @@ public interface RenderBackend {
                      float deltaSeconds,
                      float partialTicks,
                      GeometrySubmitter submitter);
+
+    /**
+     * Sets the UI geometry to draw as a screen-space overlay in the next frame.
+     * Passing {@code null} or empty data draws no UI. The data is consumed by
+     * the following {@link #renderFrame} call.
+     *
+     * @param uiData the UI geometry for the next frame, or {@code null}.
+     */
+    void submitUi(engine.helios.rendering.rendering.frame.UiDrawData uiData);
 }

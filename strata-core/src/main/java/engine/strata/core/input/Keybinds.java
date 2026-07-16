@@ -134,4 +134,54 @@ public final class Keybinds {
             Identifier.ofEngine("morphp"),
             GLFW.GLFW_KEY_B
     );
+
+    // ── Debug HUD ─────────────────────────────────────────────────────────────
+
+    /** Toggles the entire debug HUD on/off. */
+    public static final Keybind DEBUG_HUD = new Keybind(
+            Identifier.ofEngine("debug_hud"),
+            GLFW.GLFW_KEY_F3
+    );
+
+    /** Toggles the world/position debug module. */
+    public static final Keybind DEBUG_WORLD = new Keybind(
+            Identifier.ofEngine("debug_world"),
+            GLFW.GLFW_KEY_F4
+    );
+
+    /** Toggles the render stats debug module. */
+    public static final Keybind DEBUG_RENDER = new Keybind(
+            Identifier.ofEngine("debug_render"),
+            GLFW.GLFW_KEY_F5
+    );
+
+    /** Toggles the chunk/mesh debug module. */
+    public static final Keybind DEBUG_CHUNK = new Keybind(
+            Identifier.ofEngine("debug_chunk"),
+            GLFW.GLFW_KEY_F6
+    );
+
+    /** Toggles the physics debug module. */
+    public static final Keybind DEBUG_PHYSICS = new Keybind(
+            Identifier.ofEngine("debug_physics"),
+            GLFW.GLFW_KEY_F7
+    );
+
+    /** Toggles chunk border wireframe overlay (F3+F8). */
+    public static final Keybind DEBUG_CHUNK_BORDERS = new Keybind(
+            Identifier.ofEngine("debug_chunk_borders"),
+            GLFW.GLFW_KEY_F8
+    );
+
+    /** Toggles region border wireframe overlay (F3+F9). */
+    public static final Keybind DEBUG_REGION_BORDERS = new Keybind(
+            Identifier.ofEngine("debug_region_borders"),
+            GLFW.GLFW_KEY_F9
+    );
+
+    /** Toggles Jolt collision AABB wireframe overlay (F3+F10). */
+    public static final Keybind DEBUG_COLLISION = new Keybind(
+            Identifier.ofEngine("debug_collision"),
+            GLFW.GLFW_KEY_F10
+    );
 }

@@ -70,6 +70,11 @@ final class DeferredPipelines {
     private long lightingPipeline;
     private long presentPipeline;
 
+    // UI pass: alpha-blended screen-space pipeline sampling the bindless texture
+    // array. Reuses the externally-owned bindless set layout (set 0).
+    private long uiPipelineLayout;
+    private long uiPipeline;
+
     // ===============================================================
     // Construction
     // ===============================================================
@@ -177,6 +182,19 @@ final class DeferredPipelines {
                     .size(4);
             this.presentPipelineLayout = createPipelineLayout(
                     stack.longs(presentSetLayout), presentPush, stack);
+
+            /*
+             * UI pass: set 0 is the bindless texture array (shared with geometry).
+             * Push constants carry screenSize (vec2, vertex stage) + textureIndex
+             * (int, fragment stage) = 12 bytes across both stages.
+             */
+            VkPushConstantRange.Buffer uiPush = VkPushConstantRange.calloc(1, stack);
+            uiPush.get(0)
+                    .stageFlags(VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT)
+                    .offset(0)
+                    .size(12);
+            this.uiPipelineLayout = createPipelineLayout(
+                    stack.longs(bindlessSetLayout), uiPush, stack);
         }
     }
 
@@ -207,7 +225,53 @@ final class DeferredPipelines {
         this.presentPipeline = buildFullscreenPipeline(modules,
                 pack.present().vertex(), pack.present().fragment(),
                 presentPipelineLayout, swapFormat);
+        this.uiPipeline = buildUiPipeline(modules, swapFormat);
     }
+
+    /**
+     * Builds the UI pipeline: a screen-space, alpha-blended, depth-less pipeline
+     * whose vertex format is {@code pos(vec2) + uv(vec2) + colour(vec4)} = 32
+     * bytes. It renders straight onto the swapchain colour format inside the
+     * present pass, sampling the bindless texture array by a pushed index.
+     */
+    private long buildUiPipeline(VulkanShaderModules modules, int swapFormat) {
+        long vert = modules.build(
+                engine.strata.api.registry.Identifier.of("strata", "ui/ui"), ShaderStage.VERTEX);
+        long frag = modules.build(
+                engine.strata.api.registry.Identifier.of("strata", "ui/ui"), ShaderStage.FRAGMENT);
+
+        try (MemoryStack stack = stackPush()) {
+            VkPipelineShaderStageCreateInfo.Buffer stages = shaderStages(vert, frag, stack);
+
+            VkVertexInputBindingDescription.Buffer binding =
+                    VkVertexInputBindingDescription.calloc(1, stack);
+            binding.get(0).binding(0)
+                    .stride(UI_STRIDE_BYTES)
+                    .inputRate(VK_VERTEX_INPUT_RATE_VERTEX);
+
+            VkVertexInputAttributeDescription.Buffer attrs =
+                    VkVertexInputAttributeDescription.calloc(3, stack);
+            attrs.get(0).location(0).binding(0).format(VK_FORMAT_R32G32_SFLOAT).offset(0);
+            attrs.get(1).location(1).binding(0).format(VK_FORMAT_R32G32_SFLOAT).offset(8);
+            attrs.get(2).location(2).binding(0).format(VK_FORMAT_R32G32B32A32_SFLOAT).offset(16);
+
+            VkPipelineVertexInputStateCreateInfo vertexInput =
+                    VkPipelineVertexInputStateCreateInfo.calloc(stack)
+                            .sType(VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO)
+                            .pVertexBindingDescriptions(binding)
+                            .pVertexAttributeDescriptions(attrs);
+
+            long pipeline = assemblePipeline(stack, stages, vertexInput,
+                    uiPipelineLayout, new int[]{swapFormat}, false, 0, 1, true);
+
+            modules.destroy(vert);
+            modules.destroy(frag);
+            return pipeline;
+        }
+    }
+
+    /** UI vertex stride: pos(2) + uv(2) + colour(4) floats. */
+    static final int UI_STRIDE_BYTES = 8 * Float.BYTES;
 
     /**
      * Builds the geometry pipeline: full vertex input, depth test/write, three
@@ -297,6 +361,19 @@ final class DeferredPipelines {
                                   boolean depthTest,
                                   int depthFormat,
                                   int colorAttachmentCount) {
+        return assemblePipeline(stack, stages, vertexInput, layout, colorFormats,
+                depthTest, depthFormat, colorAttachmentCount, false);
+    }
+
+    private long assemblePipeline(MemoryStack stack,
+                                  VkPipelineShaderStageCreateInfo.Buffer stages,
+                                  VkPipelineVertexInputStateCreateInfo vertexInput,
+                                  long layout,
+                                  int[] colorFormats,
+                                  boolean depthTest,
+                                  int depthFormat,
+                                  int colorAttachmentCount,
+                                  boolean alphaBlend) {
         VkPipelineInputAssemblyStateCreateInfo inputAssembly =
                 VkPipelineInputAssemblyStateCreateInfo.calloc(stack)
                         .sType(VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO)
@@ -325,10 +402,18 @@ final class DeferredPipelines {
         VkPipelineColorBlendAttachmentState.Buffer blendAttachments =
                 VkPipelineColorBlendAttachmentState.calloc(colorAttachmentCount, stack);
         for (int i = 0; i < colorAttachmentCount; i++) {
-            blendAttachments.get(i)
+            VkPipelineColorBlendAttachmentState att = blendAttachments.get(i)
                     .colorWriteMask(VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT
                             | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT)
-                    .blendEnable(false);
+                    .blendEnable(alphaBlend);
+            if (alphaBlend) {
+                att.srcColorBlendFactor(VK_BLEND_FACTOR_SRC_ALPHA)
+                   .dstColorBlendFactor(VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+                   .colorBlendOp(VK_BLEND_OP_ADD)
+                   .srcAlphaBlendFactor(VK_BLEND_FACTOR_ONE)
+                   .dstAlphaBlendFactor(VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+                   .alphaBlendOp(VK_BLEND_OP_ADD);
+            }
         }
 
         VkPipelineColorBlendStateCreateInfo colorBlend =
@@ -439,6 +524,14 @@ final class DeferredPipelines {
         return presentPipeline;
     }
 
+    long uiPipeline() {
+        return uiPipeline;
+    }
+
+    long uiPipelineLayout() {
+        return uiPipelineLayout;
+    }
+
     // ===============================================================
     // Teardown
     // ===============================================================
@@ -447,10 +540,12 @@ final class DeferredPipelines {
         vkDestroyPipeline(device.logical(), geometryPipeline, null);
         vkDestroyPipeline(device.logical(), lightingPipeline, null);
         vkDestroyPipeline(device.logical(), presentPipeline, null);
+        vkDestroyPipeline(device.logical(), uiPipeline, null);
 
         vkDestroyPipelineLayout(device.logical(), geometryPipelineLayout, null);
         vkDestroyPipelineLayout(device.logical(), lightingPipelineLayout, null);
         vkDestroyPipelineLayout(device.logical(), presentPipelineLayout, null);
+        vkDestroyPipelineLayout(device.logical(), uiPipelineLayout, null);
 
         vkDestroyDescriptorSetLayout(device.logical(), geometrySetLayout, null);
         vkDestroyDescriptorSetLayout(device.logical(), lightingSetLayout, null);

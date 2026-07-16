@@ -34,6 +34,7 @@ public final class MasterRenderer {
     private final SceneLighting lighting = new SceneLighting();
 
     private final ChunkRenderer chunkRenderer;
+    private engine.strata.core.debug.DebugRenderer debugRenderer;
 
     // ===============================================================
     // Construction
@@ -101,6 +102,7 @@ public final class MasterRenderer {
         chunkRenderer.beginFrame();
         chunkRenderer.processUploads();
         chunkRenderer.pruneOrphans();
+        if (debugRenderer != null) debugRenderer.beginFrame();
     }
 
     /**
@@ -134,6 +136,11 @@ public final class MasterRenderer {
 
     public ChunkRenderer chunkRenderer() {
         return chunkRenderer;
+    }
+
+    /** Wires the debug renderer so its meshes are rebuilt each {@link #beginFrame()}. */
+    public void setDebugRenderer(engine.strata.core.debug.DebugRenderer dr) {
+        this.debugRenderer = dr;
     }
 
     public void cleanup() {

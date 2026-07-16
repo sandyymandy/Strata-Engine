@@ -104,6 +104,11 @@ public final class VulkanBackend implements RenderBackend {
     private BindlessTextureTable bindlessTextures;
     private MaterialTable materialTable;
 
+    /** Screen-space UI overlay pass, created once with the frame count. */
+    private UiPass uiPass;
+    /** UI geometry submitted for the current frame; may be null/empty. */
+    private engine.helios.rendering.rendering.frame.UiDrawData uiData;
+
     private final ResourceManager resources;
     private final Path shaderCacheDirectory;
 
@@ -160,6 +165,8 @@ public final class VulkanBackend implements RenderBackend {
         }
         createRenderFinishedSemaphores();
 
+        this.uiPass = new UiPass(device, config.framesInFlight());
+
         LOG.status("Ready", "Vulkan deferred backend initialized ({} frames in flight)",
                 config.framesInFlight());
     }
@@ -185,6 +192,9 @@ public final class VulkanBackend implements RenderBackend {
         }
         if (bindlessTextures != null) {
             bindlessTextures.destroy();
+        }
+        if (uiPass != null) {
+            uiPass.destroy();
         }
         gBuffer.destroy();
         swapchain.destroy();
@@ -416,10 +426,16 @@ public final class VulkanBackend implements RenderBackend {
 
             DeferredPasses.record(cmd, gBuffer, swapchain, imageIndex, currentFrame,
                     pipelines, frameResources, drawList, camera, lighting,
-                    bindlessTextures.descriptorSet(), materialTable.descriptorSet());
+                    bindlessTextures.descriptorSet(), materialTable.descriptorSet(),
+                    uiPass, uiData);
 
             check(vkEndCommandBuffer(cmd), "Ending the frame command buffer");
         }
+    }
+
+    @Override
+    public void submitUi(engine.helios.rendering.rendering.frame.UiDrawData uiData) {
+        this.uiData = uiData;
     }
 
     private void submitAndPresent(FrameSync frame, int imageIndex, MemoryStack stack) {

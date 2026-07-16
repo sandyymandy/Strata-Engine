@@ -435,6 +435,41 @@ public final class ChunkCollisionManager {
 
     public int residentSectionCount() { return sections.size(); }
 
+    /**
+     * Collects the debug AABB geometry for all currently resident sections.
+     * Each entry is a pair: the section-world-space origin (integer block coords
+     * of the section's minimum corner) and the list of AABBs in section-local
+     * space. Safe to call from the render thread; {@code sections} is only
+     * mutated on the physics tick thread, so the snapshot may lag by one tick.
+     *
+     * @return a list of {@link SectionDebugData} entries, one per resident section.
+     */
+    public List<SectionDebugData> collectDebugGeometry() {
+        List<SectionDebugData> result = new ArrayList<>(sections.size());
+        for (Map.Entry<SectionKey, Section> entry : sections.entrySet()) {
+            SectionKey key   = entry.getKey();
+            Section    sec   = entry.getValue();
+            ChunkCollisionShape shape = sec.shape();
+            if (shape == null || shape.isEmpty()) continue;
+            int ox = key.x() * SECTION_SIZE;
+            int oy = key.y() * SECTION_SIZE;
+            int oz = key.z() * SECTION_SIZE;
+            result.add(new SectionDebugData(ox, oy, oz, shape.debugBoxes()));
+        }
+        return result;
+    }
+
+    /**
+     * Snapshot of one section's collision geometry for the debug renderer.
+     *
+     * @param originX world-space X of the section minimum corner (block coords).
+     * @param originY world-space Y of the section minimum corner.
+     * @param originZ world-space Z of the section minimum corner.
+     * @param boxes   AABBs in section-local space (add origin to get world coords).
+     */
+    public record SectionDebugData(int originX, int originY, int originZ,
+                                   java.util.List<engine.strata.core.util.math.AABB> boxes) {}
+
     // ═══════════════════════════════════════════════════════════════════════
     // Data records
     // ═══════════════════════════════════════════════════════════════════════

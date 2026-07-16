@@ -194,6 +194,7 @@ public final class BlockRegistry {
                 continue;
             }
             var model = loader.loadModel(block.getModelId());
+            block.setResolvedModel(model);
             block.setMaterial(
                     engine.strata.core.world.block.model.BlockModelMaterial.fromModel(model));
             /*

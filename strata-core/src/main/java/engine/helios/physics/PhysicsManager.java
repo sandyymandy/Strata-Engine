@@ -285,4 +285,9 @@ public final class PhysicsManager {
     public PhysicsWorld getPhysicsWorld() {
         return physics;
     }
+
+    /** @return the chunk collision manager, for debug geometry collection. */
+    public ChunkCollisionManager getChunkCollisionManager() {
+        return blockBodies;
+    }
 }

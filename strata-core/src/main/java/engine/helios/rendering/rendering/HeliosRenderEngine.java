@@ -71,9 +71,9 @@ public final class HeliosRenderEngine {
     private HeliosRenderEngine(RenderEngineConfig config,
                                RenderSurface window,
                                RenderBackend backend) {
-        this.config = config;
-        this.window = window;
-        this.backend = backend;
+        this.config       = config;
+        this.window       = window;
+        this.backend      = backend;
     }
 
     /**
@@ -240,6 +240,17 @@ public final class HeliosRenderEngine {
      *
      * @return the GLFW window handle.
      */
+    /**
+     * Submits screen-space UI geometry to draw as an overlay in the next frame.
+     * The UI is drawn by a dedicated orthographic pass on top of the presented
+     * image — it never touches the 3-D deferred pipeline.
+     *
+     * @param uiData the UI geometry, or {@code null} to draw nothing.
+     */
+    public void submitUi(engine.helios.rendering.rendering.frame.UiDrawData uiData) {
+        backend.submitUi(uiData);
+    }
+
     public RenderSurface renderSurface() {
         return window;
     }

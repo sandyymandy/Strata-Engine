@@ -1,0 +1,379 @@
+package engine.strata.core.debug;
+
+import engine.helios.physics.PhysicsManager;
+import engine.helios.physics.jolt.ChunkCollisionManager;
+import engine.helios.rendering.rendering.HeliosRenderEngine;
+import engine.helios.rendering.rendering.frame.DrawList;
+import engine.helios.rendering.rendering.mesh.GpuMesh;
+import engine.helios.rendering.rendering.mesh.MeshData;
+import engine.helios.rendering.rendering.mesh.VertexLayout;
+import engine.strata.api.registry.Identifier;
+import engine.strata.core.util.CoreLogger;
+import engine.strata.core.util.math.AABB;
+import engine.strata.core.world.block.FaceMaterial;
+import engine.strata.core.world.chunk.Chunk;
+import engine.strata.core.world.chunk.ChunkManager;
+import engine.strata.core.world.chunk.Region;
+import engine.strata.core.world.chunk.SubChunk;
+import engine.strata.core.world.render.MaterialRegistry;
+import org.apache.logging.log4j.Logger;
+import org.joml.Matrix4f;
+import org.lwjgl.system.MemoryUtil;
+
+import java.nio.ByteBuffer;
+import java.util.Arrays;
+
+// ===============================================================
+// DebugRenderer
+// ===============================================================
+
+/**
+ * Builds and submits wireframe debug geometry into the {@code DEBUG}
+ * pipeline stage each frame for whichever overlays are active.
+ *
+ * <h3>Overlays (toggle with {@link #toggle(String)})</h3>
+ * <ul>
+ *   <li>{@link #CHUNK_BORDERS}   — bright-green wireframe per loaded chunk.</li>
+ *   <li>{@link #REGION_BORDERS}  — bright-yellow wireframe per culling region.</li>
+ *   <li>{@link #COLLISION_BOXES} — bright-cyan wireframe for Jolt terrain shapes.</li>
+ * </ul>
+ *
+ * <p>Materials are {@link FaceMaterial}s registered in the engine's
+ * {@link MaterialRegistry} and baked into the bindless SSBO just like block
+ * materials. Each wire quad encodes the pre-baked material index in its
+ * vertex colour-x slot so the G-buffer geometry pass looks it up correctly.
+ * Call {@link #initMaterials(MaterialRegistry, HeliosRenderEngine)} once
+ * during {@code bakeMaterials()} before calling {@code engine.uploadMaterials}.
+ */
+public final class DebugRenderer {
+
+    private static final Logger LOG = CoreLogger.get(DebugRenderer.class);
+
+    // ── Overlay IDs ───────────────────────────────────────────────────────────
+
+    public static final String CHUNK_BORDERS   = "debug_chunk_borders";
+    public static final String REGION_BORDERS  = "debug_region_borders";
+    public static final String COLLISION_BOXES = "debug_collision";
+
+    // ── Wire half-width in world units ────────────────────────────────────────
+
+    private static final float H = 0.025f;
+
+    // ── Overlay enable flags ──────────────────────────────────────────────────
+
+    private boolean showChunkBorders  = false;
+    private boolean showRegionBorders = false;
+    private boolean showCollision     = false;
+
+    // ── Dependencies ──────────────────────────────────────────────────────────
+
+    private final HeliosRenderEngine engine;
+    private ChunkManager chunkManager;      // set lazily via setChunkManager after World exists
+    private PhysicsManager physicsManager;
+
+    // ── Material indices (set by initMaterials) ───────────────────────────────
+
+    private int chunkBorderMatIdx  = 0;
+    private int regionBorderMatIdx = 0;
+    private int collisionMatIdx    = 0;
+
+    // ── Cached GPU meshes ─────────────────────────────────────────────────────
+
+    private GpuMesh chunkBorderMesh;
+    private GpuMesh regionBorderMesh;
+    private GpuMesh collisionMesh;
+
+    private boolean chunkBordersDirty  = true;
+    private boolean regionBordersDirty = true;
+
+    // ── Scratch builders ──────────────────────────────────────────────────────
+
+    private final FloatList verts   = new FloatList();
+    private final IntList   indices = new IntList();
+
+    private static final Matrix4f IDENTITY = new Matrix4f().identity();
+
+    // ===============================================================
+    // Construction
+    // ===============================================================
+
+    public DebugRenderer(HeliosRenderEngine engine, ChunkManager chunkManager) {
+        this.engine       = engine;
+        this.chunkManager = chunkManager; // may be null until setChunkManager() is called
+        LOG.info("[DebugRenderer] - Init - Debug renderer ready");
+    }
+
+    // ===============================================================
+    // Material registration
+    // ===============================================================
+
+    /**
+     * Registers the three debug overlay materials in the shared
+     * {@link MaterialRegistry} so they are baked into the bindless material
+     * SSBO alongside block materials. Must be called before
+     * {@link MaterialRegistry#bake(HeliosRenderEngine)}.
+     *
+     * <p>Each material uses a 1×1 solid-colour albedo texture with a very high
+     * emissive factor so the overlays are bright and unaffected by scene lighting.
+     */
+    public void initMaterials(MaterialRegistry materials, HeliosRenderEngine engine) {
+        FaceMaterial greenMat = new FaceMaterial.Builder(
+                Identifier.of(Identifier.ENGINE_NAMESPACE, "textures/debug/debug_green"))
+                .emissive(FaceMaterial.Channel.constant(12.0f))
+                .roughness(FaceMaterial.Channel.constant(1.0f))
+                .build();
+
+        FaceMaterial yellowMat = new FaceMaterial.Builder(
+                Identifier.of(Identifier.ENGINE_NAMESPACE, "textures/debug/debug_yellow"))
+                .emissive(FaceMaterial.Channel.constant(12.0f))
+                .roughness(FaceMaterial.Channel.constant(1.0f))
+                .build();
+
+        FaceMaterial cyanMat = new FaceMaterial.Builder(
+                Identifier.of(Identifier.ENGINE_NAMESPACE, "textures/debug/debug_cyan"))
+                .emissive(FaceMaterial.Channel.constant(12.0f))
+                .roughness(FaceMaterial.Channel.constant(1.0f))
+                .build();
+
+        chunkBorderMatIdx  = materials.register(greenMat);
+        regionBorderMatIdx = materials.register(yellowMat);
+        collisionMatIdx    = materials.register(cyanMat);
+
+        LOG.info("[DebugRenderer] - Materials - Registered debug materials (indices {},{},{})",
+                chunkBorderMatIdx, regionBorderMatIdx, collisionMatIdx);
+    }
+
+    // ===============================================================
+    // Overlay Toggle API
+    // ===============================================================
+
+    public void toggle(String overlayId) {
+        switch (overlayId) {
+            case CHUNK_BORDERS   -> { showChunkBorders  = !showChunkBorders;  chunkBordersDirty  = true; }
+            case REGION_BORDERS  -> { showRegionBorders = !showRegionBorders; regionBordersDirty = true; }
+            case COLLISION_BOXES -> showCollision = !showCollision;
+            default              -> LOG.warn("[DebugRenderer] - Unknown overlay '{}'", overlayId);
+        }
+        LOG.info("[DebugRenderer] - Toggle - '{}' → {}", overlayId, isActive(overlayId) ? "ON" : "OFF");
+    }
+
+    public boolean isActive(String overlayId) {
+        return switch (overlayId) {
+            case CHUNK_BORDERS   -> showChunkBorders;
+            case REGION_BORDERS  -> showRegionBorders;
+            case COLLISION_BOXES -> showCollision;
+            default              -> false;
+        };
+    }
+
+    public void setPhysicsManager(PhysicsManager physicsManager) {
+        this.physicsManager = physicsManager;
+    }
+
+    public void setChunkManager(ChunkManager chunkManager) {
+        this.chunkManager = chunkManager;
+        chunkBordersDirty  = true;
+        regionBordersDirty = true;
+    }
+
+    // ===============================================================
+    // Frame Lifecycle — MUST call beginFrame BEFORE renderFrame
+    // ===============================================================
+
+    /**
+     * Rebuilds dirty overlay meshes and uploads them. Call on the render thread
+     * <em>outside</em> {@code renderFrame}'s command-buffer window (alongside
+     * {@link engine.strata.core.world.render.ChunkRenderer#processUploads()}).
+     *
+     * <p>{@link engine.helios.rendering.rendering.HeliosRenderEngine#uploadMesh}
+     * submits its own Vulkan transfer command. If called inside an open
+     * command buffer (i.e. from within the {@code GeometrySubmitter} callback)
+     * it creates a queue conflict that crashes the device.
+     */
+    public void beginFrame() {
+        if (showChunkBorders && chunkBordersDirty) {
+            chunkBorderMesh   = rebuildChunkBorders(chunkBorderMesh);
+            chunkBordersDirty = false;
+        }
+        if (showRegionBorders && regionBordersDirty) {
+            regionBorderMesh   = rebuildRegionBorders(regionBorderMesh);
+            regionBordersDirty = false;
+        }
+        if (showCollision) {
+            // Collision bodies change every physics tick — always rebuild.
+            collisionMesh = rebuildCollision(collisionMesh);
+        }
+    }
+
+    // ===============================================================
+    // Frame Submission — draw only, never upload
+    // ===============================================================
+
+    /** Submits pre-built overlay meshes into the draw list. No GPU uploads here. */
+    public void submit(DrawList draws) {
+        if (showChunkBorders  && chunkBorderMesh  != null) draws.draw(chunkBorderMesh,  null, IDENTITY);
+        if (showRegionBorders && regionBorderMesh != null) draws.draw(regionBorderMesh, null, IDENTITY);
+        if (showCollision     && collisionMesh    != null) draws.draw(collisionMesh,    null, IDENTITY);
+    }
+
+    // ===============================================================
+    // Mesh Rebuilds — CPU fill + GPU upload (must be outside renderFrame)
+    // ===============================================================
+
+    private GpuMesh rebuildChunkBorders(GpuMesh old) {
+        verts.clear(); indices.clear();
+        if (chunkManager != null) {
+            for (Chunk chunk : chunkManager.getAllChunks()) {
+                if (!chunk.isGenerated()) continue;
+                int[] yr = chunk.getYRange();
+                if (yr == null) continue;
+                float x0 = chunk.getChunkX() * (float) SubChunk.SIZE;
+                float z0 = chunk.getChunkZ() * (float) SubChunk.SIZE;
+                addWireBox(x0, yr[0], z0, x0 + SubChunk.SIZE, yr[1], z0 + SubChunk.SIZE, chunkBorderMatIdx);
+            }
+        }
+        return upload(old);
+    }
+
+    private GpuMesh rebuildRegionBorders(GpuMesh old) {
+        verts.clear(); indices.clear();
+        if (chunkManager != null) {
+            for (Region region : chunkManager.getAllRegions()) {
+                float[] bb = region.getAABB();
+                addWireBox(bb[0], bb[1], bb[2], bb[3], bb[4], bb[5], regionBorderMatIdx);
+            }
+        }
+        return upload(old);
+    }
+
+    private GpuMesh rebuildCollision(GpuMesh old) {
+        verts.clear(); indices.clear();
+        if (physicsManager != null) {
+            for (ChunkCollisionManager.SectionDebugData sec
+                    : physicsManager.getChunkCollisionManager().collectDebugGeometry()) {
+                float ox = sec.originX(), oy = sec.originY(), oz = sec.originZ();
+                for (AABB box : sec.boxes()) {
+                    addWireBox(
+                        ox + (float) box.getMinX(), oy + (float) box.getMinY(), oz + (float) box.getMinZ(),
+                        ox + (float) box.getMaxX(), oy + (float) box.getMaxY(), oz + (float) box.getMaxZ(),
+                        collisionMatIdx);
+                }
+            }
+        }
+        return upload(old);
+    }
+
+    // ===============================================================
+    // Wire-box geometry — 12 edges as thin flat quads
+    // ===============================================================
+
+    private void addWireBox(float x0, float y0, float z0,
+                            float x1, float y1, float z1, int matIdx) {
+        edgeY(x0, z0, y0, y1, matIdx); edgeY(x1, z0, y0, y1, matIdx);
+        edgeY(x0, z1, y0, y1, matIdx); edgeY(x1, z1, y0, y1, matIdx);
+        edgeX(y0, z0, x0, x1, matIdx); edgeX(y1, z0, x0, x1, matIdx);
+        edgeX(y0, z1, x0, x1, matIdx); edgeX(y1, z1, x0, x1, matIdx);
+        edgeZ(x0, y0, z0, z1, matIdx); edgeZ(x1, y0, z0, z1, matIdx);
+        edgeZ(x0, y1, z0, z1, matIdx); edgeZ(x1, y1, z0, z1, matIdx);
+    }
+
+    private void edgeY(float x, float z, float y0, float y1, int m) {
+        quad(x-H,y0,z,  x+H,y0,z,  x+H,y1,z,  x-H,y1,z,  0,0,1,  m);
+        quad(x+H,y0,z,  x-H,y0,z,  x-H,y1,z,  x+H,y1,z,  0,0,-1, m);
+    }
+
+    private void edgeX(float y, float z, float x0, float x1, int m) {
+        quad(x0,y-H,z,  x1,y-H,z,  x1,y+H,z,  x0,y+H,z,  0,0,1,  m);
+        quad(x0,y+H,z,  x1,y+H,z,  x1,y-H,z,  x0,y-H,z,  0,0,-1, m);
+    }
+
+    private void edgeZ(float x, float y, float z0, float z1, int m) {
+        quad(x,y-H,z0,  x,y-H,z1,  x,y+H,z1,  x,y+H,z0,  1,0,0,  m);
+        quad(x,y+H,z0,  x,y+H,z1,  x,y-H,z1,  x,y-H,z0,  -1,0,0, m);
+    }
+
+    private void quad(float x0,float y0,float z0,
+                      float x1,float y1,float z1,
+                      float x2,float y2,float z2,
+                      float x3,float y3,float z3,
+                      float nx,float ny,float nz, int matIdx) {
+        int base = verts.size() / VertexLayout.FLOATS_PER_VERTEX;
+        vert(x0,y0,z0, nx,ny,nz, 0,0, matIdx);
+        vert(x1,y1,z1, nx,ny,nz, 1,0, matIdx);
+        vert(x2,y2,z2, nx,ny,nz, 1,1, matIdx);
+        vert(x3,y3,z3, nx,ny,nz, 0,1, matIdx);
+        indices.add(base); indices.add(base+1); indices.add(base+2);
+        indices.add(base); indices.add(base+2); indices.add(base+3);
+    }
+
+    private void vert(float x,float y,float z, float nx,float ny,float nz,
+                      float u,float v, int matIdx) {
+        // pos(3) normal(3) tangent(4) uv(2) colour(4)  — VertexLayout.FLOATS_PER_VERTEX = 16
+        verts.add(x);  verts.add(y);  verts.add(z);
+        verts.add(nx); verts.add(ny); verts.add(nz);
+        verts.add(1f); verts.add(0f); verts.add(0f); verts.add(1f); // tangent
+        verts.add(u);  verts.add(v);
+        // colour.x = material index (float-encoded, read back as int by the vertex shader)
+        verts.add((float) matIdx); verts.add(0f); verts.add(0f); verts.add(1f);
+    }
+
+    // ===============================================================
+    // GPU Upload
+    // ===============================================================
+
+    private GpuMesh upload(GpuMesh old) {
+        if (old != null) old.dispose();
+        int vc = verts.size() / VertexLayout.FLOATS_PER_VERTEX;
+        if (vc == 0) return null;
+
+        float[] va = verts.toArray();
+        int[]   ia = indices.toArray();
+
+        ByteBuffer vb = MemoryUtil.memAlloc(va.length * Float.BYTES);
+        for (float f : va) vb.putFloat(f);
+        vb.flip();
+
+        ByteBuffer ib = null;
+        if (ia.length > 0) {
+            ib = MemoryUtil.memAlloc(ia.length * Integer.BYTES);
+            for (int i : ia) ib.putInt(i);
+            ib.flip();
+        }
+
+        try {
+            return engine.uploadMesh(new MeshData(vb, ib, vc, ia.length));
+        } finally {
+            MemoryUtil.memFree(vb);
+            if (ib != null) MemoryUtil.memFree(ib);
+        }
+    }
+
+    // ===============================================================
+    // Teardown
+    // ===============================================================
+
+    public void dispose() {
+        if (chunkBorderMesh  != null) chunkBorderMesh.dispose();
+        if (regionBorderMesh != null) regionBorderMesh.dispose();
+        if (collisionMesh    != null) collisionMesh.dispose();
+    }
+
+    // ===============================================================
+    // Scratch collections
+    // ===============================================================
+
+    private static final class FloatList {
+        private float[] arr = new float[1 << 16]; private int size;
+        void clear()  { size = 0; }
+        void add(float v) { if (size==arr.length) arr=Arrays.copyOf(arr,arr.length*2); arr[size++]=v; }
+        int size()    { return size; }
+        float[] toArray() { return Arrays.copyOf(arr, size); }
+    }
+
+    private static final class IntList {
+        private int[] arr = new int[1 << 15]; private int size;
+        void clear()  { size = 0; }
+        void add(int v) { if (size==arr.length) arr=Arrays.copyOf(arr,arr.length*2); arr[size++]=v; }
+        int[] toArray() { return Arrays.copyOf(arr, size); }
+    }
+}

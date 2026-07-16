@@ -3,6 +3,7 @@ package engine.strata.core.world.mesh;
 import engine.strata.core.util.CoreLogger;
 import engine.strata.core.world.block.Block;
 import engine.strata.core.world.block.BlockMaterial;
+import engine.strata.core.world.block.FaceMaterial;
 import engine.strata.core.registries.BlockRegistry;
 import engine.strata.core.world.chunk.Chunk;
 import engine.strata.core.world.chunk.ChunkManager;
@@ -183,24 +184,170 @@ public final class ChunkMeshBuilder implements Runnable {
     }
 
     // ===============================================================
-    // Per-Block Faces
+    // Per-Block Faces — Model-driven geometry
     // ===============================================================
 
     /**
-     * Emits the visible faces of a single full-cube block at chunk-local
-     * {@code (x, y, z)}. Each of the six faces is tested against its neighbour;
-     * hidden faces are skipped. The face's material index (resolved from the
-     * block's per-face material assignment) is written into each vertex so the
-     * geometry shader can look up the bindless material.
+     * Emits the visible faces of a block by walking its resolved
+     * {@link engine.strata.core.world.block.model.BlockModel}'s element list.
+     *
+     * <p>Each element defines a cuboid in 0–16 model space. The element is
+     * scaled to 0–1 block-local space (divided by 16) and offset by the block's
+     * chunk-local position. Each face inside the element carries its own UV,
+     * cullface direction, and resolved {@link FaceMaterial}. Only faces whose
+     * cullface direction sees a transparent neighbour (or faces with no cullface)
+     * are emitted.
+     *
+     * <p>Falls back to the hardcoded unit-cube when the block has no resolved
+     * model (e.g. before {@code resolveModels} has run).
      */
     private void emitBlock(Chunk chunk, int x, int y, int z, Block block) {
-        BlockMaterial blockMaterial = block.getMaterial();
-        for (Face face : Face.VALUES) {
-            if (isFaceVisible(chunk, x + face.nx, y + face.ny, z + face.nz)) {
-                int materialIndex = materials.indexOf(blockMaterial.face(face.ordinal()));
-                emitFace(x, y, z, face, materialIndex);
+        engine.strata.core.world.block.model.BlockModel model = block.getResolvedModel();
+
+        if (model == null || model.getElements().isEmpty()) {
+            // Fallback: full unit cube with per-face material from BlockMaterial
+            BlockMaterial blockMaterial = block.getMaterial();
+            if (blockMaterial == null) return;
+            for (Face face : Face.VALUES) {
+                if (isFaceVisible(chunk, x + face.nx, y + face.ny, z + face.nz)) {
+                    int matIdx = materials.indexOf(blockMaterial.face(face.ordinal()));
+                    emitFace(x, y, z, face, matIdx);
+                }
             }
+            return;
         }
+
+        // Walk every element in the resolved model
+        for (engine.strata.core.world.block.model.BlockModel.Element element
+                : model.getElements()) {
+            emitElement(chunk, x, y, z, element);
+        }
+    }
+
+    /**
+     * Emits the faces of a single model element. Coordinates are in 0–16 model
+     * space and are divided by 16 to get block-local 0–1 space, then offset by
+     * the block's chunk-local position. Face UVs (also 0–16) are normalized the
+     * same way, falling back to auto-UV from the element bounds when absent.
+     */
+    private void emitElement(Chunk chunk, int bx, int by, int bz,
+                              engine.strata.core.world.block.model.BlockModel.Element element) {
+        org.joml.Vector3f from = element.getFrom();
+        org.joml.Vector3f to   = element.getTo();
+
+        // Convert 0-16 model space to 0-1 block-local space
+        float x0 = from.x / 16f, y0 = from.y / 16f, z0 = from.z / 16f;
+        float x1 = to.x   / 16f, y1 = to.y   / 16f, z1 = to.z   / 16f;
+
+        for (engine.strata.core.world.block.model.BlockModel.Face modelFace
+                : engine.strata.core.world.block.model.BlockModel.Face.values()) {
+
+            engine.strata.core.world.block.model.BlockModel.FaceData faceData =
+                    element.getFaces().get(modelFace);
+            if (faceData == null) continue;
+
+            // Cullface check: only cull when the face explicitly declares a cullface
+            // direction and that direction sees a solid neighbour.
+            engine.strata.core.world.block.model.BlockModel.Face cull = faceData.getCullface();
+            if (cull != null) {
+                int[] dir = modelFaceDir(cull);
+                if (!isFaceVisible(chunk, bx + dir[0], by + dir[1], bz + dir[2])) {
+                    continue; // hidden by solid neighbour
+                }
+            }
+
+            // Resolve material — skip if unresolved (e.g. missing strmat)
+            engine.strata.core.world.block.FaceMaterial faceMat = faceData.getMaterial();
+            if (faceMat == null) continue;
+            int matIdx = materials.indexOf(faceMat);
+
+            // Build quad in chunk-local space
+            emitElementFace(bx, by, bz, x0, y0, z0, x1, y1, z1, modelFace, faceData, matIdx);
+        }
+    }
+
+    /**
+     * Emits one quad (four vertices, six indices) for a model element face.
+     * Corner positions are computed from the element AABB for the given face
+     * direction. UVs come from {@link engine.strata.core.world.block.model.BlockModel.FaceData}
+     * when declared, otherwise from the element bounds.
+     */
+    private void emitElementFace(int bx, int by, int bz,
+                                  float x0, float y0, float z0,
+                                  float x1, float y1, float z1,
+                                  engine.strata.core.world.block.model.BlockModel.Face face,
+                                  engine.strata.core.world.block.model.BlockModel.FaceData faceData,
+                                  int matIdx) {
+        // 4 corners [x,y,z] and outward normal per face
+        float[] corners;
+        float nx, ny, nz;
+        switch (face) {
+            case UP    -> { corners = new float[]{x0,y1,z0, x1,y1,z0, x1,y1,z1, x0,y1,z1}; nx=0; ny=1; nz=0; }
+            case DOWN  -> { corners = new float[]{x0,y0,z1, x1,y0,z1, x1,y0,z0, x0,y0,z0}; nx=0; ny=-1; nz=0; }
+            case NORTH -> { corners = new float[]{x1,y0,z0, x0,y0,z0, x0,y1,z0, x1,y1,z0}; nx=0; ny=0; nz=-1; }
+            case SOUTH -> { corners = new float[]{x0,y0,z1, x1,y0,z1, x1,y1,z1, x0,y1,z1}; nx=0; ny=0; nz=1; }
+            case WEST  -> { corners = new float[]{x0,y0,z0, x0,y0,z1, x0,y1,z1, x0,y1,z0}; nx=-1; ny=0; nz=0; }
+            case EAST  -> { corners = new float[]{x1,y0,z1, x1,y0,z0, x1,y1,z0, x1,y1,z1}; nx=1; ny=0; nz=0; }
+            default    -> { return; }
+        }
+
+        // UVs: explicit from JSON (0–16 → 0–1) or auto-generated
+        float[] uvs = autoElementUV(face, x0, y0, z0, x1, y1, z1);
+        float[] rawUV = faceData.getUv();
+        if (rawUV != null) {
+            uvs = new float[]{rawUV[0]/16f, rawUV[1]/16f, rawUV[2]/16f, rawUV[3]/16f};
+        }
+
+        // Build the 4 UVs for the quad corners (u0,v0  u1,v0  u1,v1  u0,v1)
+        float u0 = uvs[0], v0 = uvs[1], u1 = uvs[2], v1 = uvs[3];
+
+        /*
+         * Corners for vertical faces are wound bottom-bottom-top-top, so v0
+         * (the smaller V = top of the texture image) must go on corners 2 and 3
+         * (the top corners), not corners 0 and 1. Swapping here keeps the grass
+         * band at the top of the face instead of the bottom.
+         * Horizontal faces (UP/DOWN) use the same element bounds and are not
+         * vertically directional, so they are unaffected by the corner winding.
+         */
+        boolean isVertical = face != engine.strata.core.world.block.model.BlockModel.Face.UP
+                          && face != engine.strata.core.world.block.model.BlockModel.Face.DOWN;
+        float[][] quadUVs = isVertical
+                ? new float[][]{{u0,v1},{u1,v1},{u1,v0},{u0,v0}}   // V flipped for side faces
+                : new float[][]{{u0,v0},{u1,v0},{u1,v1},{u0,v1}};  // normal for top/bottom
+
+        int base = scratchVerts.size() / VertexLayout.FLOATS_PER_VERTEX;
+        int inx = (int) nx, iny = (int) ny, inz = (int) nz;
+        for (int i = 0; i < 4; i++) {
+            pushVertex(bx + corners[i*3], by + corners[i*3+1], bz + corners[i*3+2],
+                       inx, iny, inz, quadUVs[i][0], quadUVs[i][1], matIdx);
+        }
+        scratchIndices.add(base);     scratchIndices.add(base + 1); scratchIndices.add(base + 2);
+        scratchIndices.add(base);     scratchIndices.add(base + 2); scratchIndices.add(base + 3);
+    }
+
+    /** Auto-generates normalized UVs from element bounds for a given face direction. */
+    private float[] autoElementUV(engine.strata.core.world.block.model.BlockModel.Face face,
+                                   float x0, float y0, float z0,
+                                   float x1, float y1, float z1) {
+        return switch (face) {
+            case UP, DOWN  -> new float[]{x0, z0, x1, z1};
+            case NORTH     -> new float[]{1f-x1, 1f-y1, 1f-x0, 1f-y0};
+            case SOUTH     -> new float[]{x0,    1f-y1, x1,    1f-y0};
+            case WEST      -> new float[]{z0,    1f-y1, z1,    1f-y0};
+            case EAST      -> new float[]{1f-z1, 1f-y1, 1f-z0, 1f-y0};
+        };
+    }
+
+    /** Maps a {@link engine.strata.core.world.block.model.BlockModel.Face} to a block-space direction. */
+    private static int[] modelFaceDir(engine.strata.core.world.block.model.BlockModel.Face face) {
+        return switch (face) {
+            case UP    -> new int[]{  0,  1,  0};
+            case DOWN  -> new int[]{  0, -1,  0};
+            case NORTH -> new int[]{  0,  0, -1};
+            case SOUTH -> new int[]{  0,  0,  1};
+            case WEST  -> new int[]{ -1,  0,  0};
+            case EAST  -> new int[]{  1,  0,  0};
+        };
     }
 
     /**

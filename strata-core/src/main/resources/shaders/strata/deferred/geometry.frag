@@ -48,7 +48,12 @@ float channel(int tex, float constant, vec2 uv) {
 }
 
 void main() {
-    Material m = materials[inMaterialIndex];
+    // Defense-in-depth: an out-of-range material index would read past the
+    // material SSBO and then sample a garbage bindless texture slot, which is a
+    // device-lost / driver-hang hazard. Clamp to the valid range instead.
+    int matCount = materials.length();
+    int safeIndex = clamp(inMaterialIndex, 0, matCount - 1);
+    Material m = materials[safeIndex];
 
     vec4 albedo = texture(textures[nonuniformEXT(m.albedoTex)], inUv);
     if (albedo.a < 0.5) {
