@@ -57,7 +57,7 @@ public final class DebugRenderer {
 
     // ── Wire half-width in world units ────────────────────────────────────────
 
-    private static final float H = 0.025f;
+    private static final float H = 0.015f;
 
     // ── Overlay enable flags ──────────────────────────────────────────────────
 
@@ -83,7 +83,22 @@ public final class DebugRenderer {
     private GpuMesh regionBorderMesh;
     private GpuMesh collisionMesh;
 
+    /**
+     * Meshes replaced recently, disposed after enough frames have passed that
+     * the GPU is guaranteed to have finished reading them. Freeing a debug mesh
+     * the instant it is replaced can release a GPU buffer that an in-flight
+     * frame's command buffer is still reading, which crashes the device
+     * (VK_ERROR_DEVICE_LOST). Each orphan carries a countdown; it is freed when
+     * the countdown reaches zero, i.e. after {@link #ORPHAN_FRAMES} frames.
+     */
+    private record Orphan(GpuMesh mesh, int framesLeft) {}
+    private final java.util.List<Orphan> orphans = new java.util.ArrayList<>();
+
+    /** Frames to keep a replaced mesh alive (must exceed frames-in-flight). */
+    private static final int ORPHAN_FRAMES = 3;
+
     private boolean chunkBordersDirty  = true;
+    private int lastCollisionRevision = -1;
     private boolean regionBordersDirty = true;
 
     // ── Scratch builders ──────────────────────────────────────────────────────
@@ -151,7 +166,7 @@ public final class DebugRenderer {
         switch (overlayId) {
             case CHUNK_BORDERS   -> { showChunkBorders  = !showChunkBorders;  chunkBordersDirty  = true; }
             case REGION_BORDERS  -> { showRegionBorders = !showRegionBorders; regionBordersDirty = true; }
-            case COLLISION_BOXES -> showCollision = !showCollision;
+            case COLLISION_BOXES -> { showCollision = !showCollision; lastCollisionRevision = -1; }
             default              -> LOG.warn("[DebugRenderer] - Unknown overlay '{}'", overlayId);
         }
         LOG.info("[DebugRenderer] - Toggle - '{}' → {}", overlayId, isActive(overlayId) ? "ON" : "OFF");
@@ -191,6 +206,20 @@ public final class DebugRenderer {
      * it creates a queue conflict that crashes the device.
      */
     public void beginFrame() {
+        // Age out orphaned meshes; dispose those the GPU is guaranteed done with.
+        if (!orphans.isEmpty()) {
+            java.util.List<Orphan> aged = new java.util.ArrayList<>(orphans.size());
+            for (Orphan o : orphans) {
+                if (o.framesLeft() <= 1) {
+                    o.mesh().dispose();
+                } else {
+                    aged.add(new Orphan(o.mesh(), o.framesLeft() - 1));
+                }
+            }
+            orphans.clear();
+            orphans.addAll(aged);
+        }
+
         if (showChunkBorders && chunkBordersDirty) {
             chunkBorderMesh   = rebuildChunkBorders(chunkBorderMesh);
             chunkBordersDirty = false;
@@ -200,8 +229,20 @@ public final class DebugRenderer {
             regionBordersDirty = false;
         }
         if (showCollision) {
-            // Collision bodies change every physics tick — always rebuild.
-            collisionMesh = rebuildCollision(collisionMesh);
+            /*
+             * Only rebuild the collision overlay when the physics collision
+             * geometry actually changes (tracked by a revision counter that
+             * bumps when sections are created/swapped/removed). Rebuilding and
+             * re-uploading this large mesh every frame was the cause of the
+             * ~180→80 fps drop; now a static view costs nothing per frame.
+             */
+            int rev = (physicsManager != null)
+                    ? physicsManager.getChunkCollisionManager().debugRevision()
+                    : 0;
+            if (collisionMesh == null || rev != lastCollisionRevision) {
+                collisionMesh = rebuildCollision(collisionMesh);
+                lastCollisionRevision = rev;
+            }
         }
     }
 
@@ -246,16 +287,22 @@ public final class DebugRenderer {
         return upload(old);
     }
 
+    /** Outward inflation for collision wireframes so they sit just off block faces. */
+    private static final float COLLISION_INFLATE = 0.012f;
+
     private GpuMesh rebuildCollision(GpuMesh old) {
         verts.clear(); indices.clear();
         if (physicsManager != null) {
+            float e = COLLISION_INFLATE;
             for (ChunkCollisionManager.SectionDebugData sec
                     : physicsManager.getChunkCollisionManager().collectDebugGeometry()) {
                 float ox = sec.originX(), oy = sec.originY(), oz = sec.originZ();
                 for (AABB box : sec.boxes()) {
+                    // Inflate by a small epsilon so the wireframe hovers just
+                    // outside the collision surface instead of z-fighting it.
                     addWireBox(
-                        ox + (float) box.getMinX(), oy + (float) box.getMinY(), oz + (float) box.getMinZ(),
-                        ox + (float) box.getMaxX(), oy + (float) box.getMaxY(), oz + (float) box.getMaxZ(),
+                        ox + (float) box.getMinX() - e, oy + (float) box.getMinY() - e, oz + (float) box.getMinZ() - e,
+                        ox + (float) box.getMaxX() + e, oy + (float) box.getMaxY() + e, oz + (float) box.getMaxZ() + e,
                         collisionMatIdx);
                 }
             }
@@ -322,7 +369,8 @@ public final class DebugRenderer {
     // ===============================================================
 
     private GpuMesh upload(GpuMesh old) {
-        if (old != null) old.dispose();
+        // Defer disposal of the replaced mesh (see 'orphans' / ORPHAN_FRAMES).
+        if (old != null) orphans.add(new Orphan(old, ORPHAN_FRAMES));
         int vc = verts.size() / VertexLayout.FLOATS_PER_VERTEX;
         if (vc == 0) return null;
 
@@ -356,6 +404,8 @@ public final class DebugRenderer {
         if (chunkBorderMesh  != null) chunkBorderMesh.dispose();
         if (regionBorderMesh != null) regionBorderMesh.dispose();
         if (collisionMesh    != null) collisionMesh.dispose();
+        for (Orphan o : orphans) o.mesh().dispose();
+        orphans.clear();
     }
 
     // ===============================================================

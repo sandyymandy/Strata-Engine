@@ -190,7 +190,6 @@ public final class ClientFrontEnd {
             float instant = 1.0f / deltaSeconds;
             fpsSmoothed = (fpsSmoothed <= 0f) ? instant : fpsSmoothed * 0.9f + instant * 0.1f;
         }
-        debugHud.tick();
         masterRenderer.render(partialTicks, deltaSeconds);
     }
 

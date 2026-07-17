@@ -57,7 +57,13 @@ public final class PhysicsManager {
      * underground) does not stream dozens of empty sections. Two sections in Y
      * is enough: the one the player occupies and one above or below it.
      */
-    private static final int V_WINDOW_BLOCKS = ChunkCollisionManager.SECTION_SIZE / 2;
+    /*
+     * Vertical collision window. A full section (not half) so that building
+     * straight up keeps the section you're standing on — and the one above —
+     * resident, instead of the edit falling into pendingEdits and the collision
+     * body only appearing after you move back into range.
+     */
+    private static final int V_WINDOW_BLOCKS = ChunkCollisionManager.SECTION_SIZE;
 
     private final World world;
     private final PhysicsWorld physics;

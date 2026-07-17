@@ -26,8 +26,6 @@ import java.util.Map;
  * <ol>
  *   <li>Construct {@code DebugHud}, then call {@link #register} to add
  *       modules.</li>
- *   <li>Call {@link #tick()} once per game tick (or per frame) to handle
- *       periodic log output.</li>
  *   <li>Call {@link #toggleModule(String)} from input keybinds to flip
  *       individual modules.</li>
  *   <li>Call {@link #lines()} to get the current display lines for an overlay
@@ -49,12 +47,10 @@ public final class DebugHud {
     private static final Logger LOG = CoreLogger.get(DebugHud.class);
 
     /** Minimum millis between periodic log dumps when debug is enabled. */
-    private static final long LOG_INTERVAL_MS = 2_000L;
 
     private final Map<String, DebugModule> modules = new LinkedHashMap<>();
 
     private boolean visible = false;
-    private long lastLogMs  = 0L;
 
     // ===============================================================
     // Module Registry
@@ -125,28 +121,8 @@ public final class DebugHud {
     public boolean isVisible() { return visible; }
 
     // ===============================================================
-    // Tick / Output
+    // Output
     // ===============================================================
-
-    /**
-     * Should be called once per tick/frame. Periodically logs a summary of all
-     * enabled modules to the console (useful before a 2-D HUD overlay renderer
-     * exists). Log output is rate-limited to {@value LOG_INTERVAL_MS} ms.
-     */
-    public void tick() {
-        if (!visible) return;
-        long now = System.currentTimeMillis();
-        if (now - lastLogMs < LOG_INTERVAL_MS) return;
-        lastLogMs = now;
-
-        List<String> all = lines();
-        if (!all.isEmpty()) {
-            LOG.info("[DebugHud] ---- Debug Info ----");
-            for (String line : all) {
-                LOG.info("[DebugHud]  {}", line);
-            }
-        }
-    }
 
     /**
      * @return all lines from every enabled module, ready for a 2-D HUD overlay.

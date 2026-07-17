@@ -20,7 +20,6 @@ import engine.strata.core.world.chunk.SubChunk;
 import org.apache.logging.log4j.Logger;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -82,7 +81,15 @@ public final class ChunkCollisionManager {
     private final PhysicsWorld physics;
 
     /** Sections that currently have a Jolt static body. */
-    private final Map<SectionKey, Section> sections = new HashMap<>();
+    /**
+     * Resident collision sections. Mutated only on the tick thread (install),
+     * but read from the render thread by {@link #collectDebugGeometry()} when the
+     * collision debug overlay is on. A {@link ConcurrentHashMap} makes that
+     * cross-thread read safe: its iterator is weakly consistent and never throws
+     * {@link java.util.ConcurrentModificationException}, unlike a plain HashMap
+     * which corrupts / crashes when iterated during a concurrent {@code put}.
+     */
+    private final Map<SectionKey, Section> sections = new ConcurrentHashMap<>();
 
     /** Sections needing a (re)bake — rate-limited per tick. */
     private final Set<SectionKey> dirty = new HashSet<>();
@@ -105,6 +112,7 @@ public final class ChunkCollisionManager {
 
     private int builtThisTick;
     private int removedThisTick;
+    private int debugRevision;
 
     // ═══════════════════════════════════════════════════════════════════════
     // Construction
@@ -337,6 +345,7 @@ public final class ChunkCollisionManager {
         sections.put(key, section);
         registerMaterials(section);
         builtThisTick++;
+        debugRevision++;
     }
 
     private void swapSection(Section section, ChunkCollisionShape newShape) {
@@ -347,6 +356,10 @@ public final class ChunkCollisionManager {
         section.setShape(newShape);
         registerMaterials(section);
         old.close();
+        // A resident section's geometry changed (block placed/broken). Bump the
+        // debug revision so the collision overlay rebuilds — swaps previously
+        // bumped no counter, so the overlay never refreshed on edit.
+        debugRevision++;
     }
 
     private void removeSection(SectionKey key) {
@@ -354,6 +367,7 @@ public final class ChunkCollisionManager {
         if (section == null) return;
         destroyBody(section);
         removedThisTick++;
+        debugRevision++;
     }
 
     private void destroyBody(Section section) {
@@ -434,6 +448,16 @@ public final class ChunkCollisionManager {
     }
 
     public int residentSectionCount() { return sections.size(); }
+
+    /**
+     * Monotonically increasing counter bumped whenever the resident section set
+     * changes (a section is created, swapped, or removed). The debug renderer
+     * uses this to rebuild its overlay mesh only when collision geometry has
+     * actually changed, instead of every frame.
+     *
+     * @return the current debug geometry revision.
+     */
+    public int debugRevision() { return debugRevision; }
 
     /**
      * Collects the debug AABB geometry for all currently resident sections.
