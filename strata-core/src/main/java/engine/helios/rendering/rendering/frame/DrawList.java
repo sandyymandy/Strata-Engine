@@ -1,5 +1,6 @@
 package engine.helios.rendering.rendering.frame;
 
+import engine.helios.rendering.rendering.mesh.ArenaMesh;
 import engine.helios.rendering.rendering.mesh.GpuMesh;
 import engine.helios.rendering.rendering.pbr.PbrMaterial;
 import org.joml.Matrix4f;
@@ -26,6 +27,15 @@ public final class DrawList {
 
     private final List<DrawItem> items = new ArrayList<>();
     private int size = 0;
+
+    /**
+     * Chunk geometry submitted for the shared-arena indirect path. These entries
+     * carry no per-draw transform or material: their vertices are world-space in
+     * the shared arena and their material is selected per vertex through the
+     * bindless system, so the whole list draws with one indexed indirect call.
+     */
+    private final List<ArenaMesh> batched = new ArrayList<>();
+    private int batchedSize = 0;
 
     // ===============================================================
     // Submission
@@ -58,6 +68,24 @@ public final class DrawList {
         size++;
     }
 
+    /**
+     * Submits chunk geometry to be drawn this frame through the shared-arena
+     * indirect path. No transform or material is needed (see {@link #batched}).
+     *
+     * @param mesh the arena-resident geometry to draw.
+     */
+    public void drawBatched(ArenaMesh mesh) {
+        if (mesh == null || !mesh.isAlive()) {
+            return;
+        }
+        if (batchedSize < batched.size()) {
+            batched.set(batchedSize, mesh);
+        } else {
+            batched.add(mesh);
+        }
+        batchedSize++;
+    }
+
     // ===============================================================
     // Consumption (engine-internal)
     // ===============================================================
@@ -67,6 +95,27 @@ public final class DrawList {
      */
     public int size() {
         return size;
+    }
+
+    /**
+     * @return the number of arena-batched chunk draws this frame.
+     */
+    public int batchedSize() {
+        return batchedSize;
+    }
+
+    /**
+     * Returns the batched arena mesh at {@code index}, for the engine's indirect
+     * command builder. Indices in {@code [0, batchedSize())} are valid.
+     *
+     * @param index the batched item index.
+     * @return the arena mesh.
+     */
+    public ArenaMesh batched(int index) {
+        if (index < 0 || index >= batchedSize) {
+            throw new IndexOutOfBoundsException("Batched item " + index + " of " + batchedSize);
+        }
+        return batched.get(index);
     }
 
     /**
@@ -88,6 +137,7 @@ public final class DrawList {
      */
     public void reset() {
         this.size = 0;
+        this.batchedSize = 0;
     }
 
     // ===============================================================

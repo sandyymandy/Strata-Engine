@@ -66,22 +66,22 @@ public final class BlockRegistry {
 
     /** A near-frictionless block: entities slide across it. */
     public static final Block ICE =
-            register("ice", true, true, engine.helios.physics.jolt.PhysicsMaterialType.ICE);
+            register("ice", true, true, engine.helios.physics.material.PhysicsMaterialType.ICE);
 
     /** A thick, sticky block: entities wade slowly through it. */
     public static final Block HONEY =
-            register("honey", true, true, engine.helios.physics.jolt.PhysicsMaterialType.HONEY);
+            register("honey", true, true, engine.helios.physics.material.PhysicsMaterialType.HONEY);
 
     /** A springy block: entities bounce off it. */
     public static final Block BOUNCY =
-            register("bouncy", true, true, engine.helios.physics.jolt.PhysicsMaterialType.BOUNCY);
+            register("bouncy", true, true, engine.helios.physics.material.PhysicsMaterialType.BOUNCY);
 
     /**
      * A rough, grip-heavy surface: very high friction, no bounce. Entities
      * stop almost immediately when walking on it.
      */
     public static final Block ROUGH =
-            register("rough", true, true, engine.helios.physics.jolt.PhysicsMaterialType.ROUGH);
+            register("rough", true, true, engine.helios.physics.material.PhysicsMaterialType.ROUGH);
 
     // ─── Decorative / structural blocks with non-full collision ──────────
     /** Horizontal slab occupying the lower half of a block space. Collision from model. */
@@ -119,17 +119,17 @@ public final class BlockRegistry {
      */
     private static Block register(String path, boolean fullBlock, boolean collidable) {
         return register(path, fullBlock, collidable,
-                engine.helios.physics.jolt.PhysicsMaterialType.SOLID);
+                engine.helios.physics.material.PhysicsMaterialType.SOLID);
     }
 
     /**
      * Registers a rendered block with an explicit physics surface material.
      * Used for special blocks such as ice and honey whose friction and
      * restitution differ from the default {@link
-     * engine.helios.physics.jolt.PhysicsMaterialType#SOLID} behaviour.
+     * engine.helios.physics.material.PhysicsMaterialType#SOLID} behaviour.
      */
     private static Block register(String path, boolean fullBlock, boolean collidable,
-                                  engine.helios.physics.jolt.PhysicsMaterialType physicsMaterial) {
+                                  engine.helios.physics.material.PhysicsMaterialType physicsMaterial) {
         Identifier id = Identifier.of(Identifier.ENGINE_NAMESPACE, path);
         Block block = new Block(id, null, null, fullBlock, collidable, physicsMaterial);
         return finishRegister(id, block);
@@ -140,11 +140,11 @@ public final class BlockRegistry {
      * for non-full-cube shapes such as slabs, stairs, and fences.
      */
     private static Block registerWithShape(String path, boolean fullBlock, boolean collidable,
-                                           engine.helios.physics.jolt.PhysicsMaterialType physicsMaterial,
+                                           engine.helios.physics.material.PhysicsMaterialType physicsMaterial,
                                            List<AABB> collisionBoxes) {
         Identifier id = Identifier.of(Identifier.ENGINE_NAMESPACE, path);
         Block block = new Block(id, null, null, fullBlock, collidable,
-                physicsMaterial != null ? physicsMaterial : engine.helios.physics.jolt.PhysicsMaterialType.SOLID,
+                physicsMaterial != null ? physicsMaterial : engine.helios.physics.material.PhysicsMaterialType.SOLID,
                 collisionBoxes);
         return finishRegister(id, block);
     }
@@ -157,10 +157,10 @@ public final class BlockRegistry {
      * the collision geometry stays in sync with the visual model automatically.
      */
     private static Block registerModelCollision(String path, boolean fullBlock, boolean collidable,
-                                                engine.helios.physics.jolt.PhysicsMaterialType physicsMaterial) {
+                                                engine.helios.physics.material.PhysicsMaterialType physicsMaterial) {
         Identifier id = Identifier.of(Identifier.ENGINE_NAMESPACE, path);
         Block block = new Block(id, null, null, fullBlock, collidable,
-                physicsMaterial != null ? physicsMaterial : engine.helios.physics.jolt.PhysicsMaterialType.SOLID,
+                physicsMaterial != null ? physicsMaterial : engine.helios.physics.material.PhysicsMaterialType.SOLID,
                 true /* deriveCollisionFromModel */);
         return finishRegister(id, block);
     }

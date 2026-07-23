@@ -16,11 +16,12 @@ plugins {
 // OS/arch rather than hardcoded. Fail-fast on an unsupported platform.
 def lwjglVersion = '3.3.5'
 def jomlVersion  = '1.10.8'
-def joltJniVersion = '5.1.0'
 
 def osName = System.getProperty('os.name').toLowerCase()
 def osArch = System.getProperty('os.arch').toLowerCase()
-def lwjglNatives = osName.contains('win') ? 'natives-windows' :
+def lwjglNatives =
+        osName.contains('win') ?
+                ((osArch.contains('aarch64') || osArch.contains('arm64')) ? 'natives-windows-arm64' : 'natives-windows') :
         osName.contains('mac') ?
                 ((osArch.contains('aarch64') || osArch.contains('arm64')) ? 'natives-macos-arm64' : 'natives-macos') :
         (osName.contains('nux') || osName.contains('nix')) ?
@@ -32,25 +33,6 @@ if (lwjglNatives == null) {
             "os.arch=${System.getProperty('os.arch')}")
 }
 
-// ===============================================================
-// Jolt-JNI native platform detection
-// ===============================================================
-// Jolt-JNI ships one native library per platform/build-type/flavour. We resolve
-// the platform artifact classifier from the same host OS/arch used for LWJGL and
-// pick the single-precision Release flavour ('ReleaseSp') for production runs.
-// Fail-fast on an unsupported platform rather than failing later at load time.
-def joltJniPlatform = osName.contains('win') ? 'Windows64' :
-        osName.contains('mac') ?
-                ((osArch.contains('aarch64') || osArch.contains('arm64')) ? 'MacOSX_ARM64' : 'MacOSX64') :
-        (osName.contains('nux') || osName.contains('nix')) ?
-                ((osArch.contains('aarch64') || osArch.contains('arm64')) ? 'Linux_ARM64' : 'Linux64') :
-        null
-if (joltJniPlatform == null) {
-    throw new GradleException(
-            "Unsupported OS for Jolt-JNI natives: os.name=${System.getProperty('os.name')}, " +
-            "os.arch=${System.getProperty('os.arch')}")
-}
-def joltJniFlavor = 'ReleaseSp'
 
 dependencies {
     // strata-core implements the strata-api contract
@@ -84,20 +66,6 @@ dependencies {
     // JOML — math types (Matrix4f, Vector3f/4f) used throughout Helios
     api "org.joml:joml:$jomlVersion"
 
-    // ===============================================================
-    // Jolt-JNI — Jolt Physics bindings for the physics subsystem
-    // ===============================================================
-    // The JVM library is platform-independent; the native library is selected
-    // by the platform classifier + build flavour resolved above. Swap
-    // 'ReleaseSp' for 'DebugSp' while troubleshooting physics.
-    implementation "com.github.stephengold:jolt-jni-$joltJniPlatform:$joltJniVersion"
-    runtimeOnly "com.github.stephengold:jolt-jni-$joltJniPlatform:$joltJniVersion:$joltJniFlavor"
-
-    // JSnapLoader extracts and loads the correct jolt-jni native binary for the
-    // host OS/arch at runtime (jolt-jni has no built-in loader like LWJGL does).
-    // oshi-core is JSnapLoader's runtime platform-detection backend.
-    implementation 'io.github.electrostat-lab:snaploader:1.1.1-stable'
-    runtimeOnly 'com.github.oshi:oshi-core:7.3.1'
 
     // Gson — parses block model JSON assets in BlockModelLoader.
     implementation 'com.google.code.gson:gson:2.10.1'

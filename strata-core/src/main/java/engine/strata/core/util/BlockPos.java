@@ -1,7 +1,7 @@
 package engine.strata.core.util;
 
 import engine.strata.core.util.math.Math;
-import engine.strata.core.world.chunk.SubChunk;
+import engine.strata.core.world.chunk.Chunk;
 
 /**
  * Represents a block position in world space.
@@ -118,42 +118,42 @@ public class BlockPos {
      * Gets the chunk X coordinate this block is in.
      */
     public int getChunkX() {
-        return Math.floorDiv(x, SubChunk.SIZE);
+        return Math.floorDiv(x, Chunk.SIZE);
+    }
+
+    /**
+     * Gets the chunk Y coordinate this block is in.
+     */
+    public int getChunkY() {
+        return Math.floorDiv(y, Chunk.SIZE);
     }
 
     /**
      * Gets the chunk Z coordinate this block is in.
      */
     public int getChunkZ() {
-        return Math.floorDiv(z, SubChunk.SIZE);
-    }
-
-    /**
-     * Gets the subchunk Y level this block is in.
-     */
-    public int getSubChunkY() {
-        return Math.floorDiv(y, SubChunk.SIZE);
+        return Math.floorDiv(z, Chunk.SIZE);
     }
 
     /**
      * Gets the local X coordinate within the chunk (0-31).
      */
     public int getLocalX() {
-        return Math.floorMod(x, SubChunk.SIZE);
+        return Math.floorMod(x, Chunk.SIZE);
     }
 
     /**
-     * Gets the local Y coordinate within the subchunk (0-31).
+     * Gets the local Y coordinate within the chunk (0-31).
      */
     public int getLocalY() {
-        return Math.floorMod(y, SubChunk.SIZE);
+        return Math.floorMod(y, Chunk.SIZE);
     }
 
     /**
      * Gets the local Z coordinate within the chunk (0-31).
      */
     public int getLocalZ() {
-        return Math.floorMod(z, SubChunk.SIZE);
+        return Math.floorMod(z, Chunk.SIZE);
     }
 
     // ==================== Distance Calculations ====================

@@ -104,6 +104,37 @@ public final class VulkanBackend implements RenderBackend {
     private BindlessTextureTable bindlessTextures;
     private MaterialTable materialTable;
 
+    /**
+     * The shared chunk geometry arena: one device-local vertex buffer and one
+     * index buffer holding every chunk's mesh, sub-allocated per chunk. The
+     * whole visible set is drawn from it with a single indexed indirect call
+     * (Phase 2a of the Voxy integration plan). Created once at initialization.
+     */
+    private GeometryArena geometryArena;
+
+    /**
+     * Desired vertex capacity of the geometry arena, in vertices. Arena capacity is
+     * measured in vertex COUNT (a chunk needs the same count regardless of the
+     * per-vertex byte size), and it must cover the whole loaded working set or
+     * chunks that fail to upload render as holes.
+     *
+     * <p>Sized from measurement: distance 16 holds ~5300 non-empty chunks on the
+     * surface but ~10000 underground (the whole 3D sphere is solid/cave there, with
+     * no empty sky to elide), so this is set to 64M vertices to cover the denser
+     * underground working set. With the compact 36 B vertex this is a ~2.3 GB device
+     * buffer. This is the <em>desired</em> size: {@link GeometryArena} scales it down
+     * and retries if the GPU cannot spare that much VRAM, so a smaller card boots
+     * with a smaller arena (and more holes) rather than failing. This is the ceiling
+     * of the fixed-arena, mesh-everything approach &mdash; scaling to larger
+     * distances or denser underground ultimately needs greedy meshing (fewer
+     * vertices per chunk), occlusion culling (Phase 3, do not mesh hidden chunks),
+     * or LOD (Phase 4), not an ever-bigger buffer.
+     */
+    private static final long ARENA_MAX_VERTICES = 64_000_000L;
+
+    /** Index capacity of the geometry arena: 96M indices = 384 MB (1.5 idx/vertex). */
+    private static final long ARENA_MAX_INDICES = 96_000_000L;
+
     /** Screen-space UI overlay pass, created once with the frame count. */
     private UiPass uiPass;
     /** UI geometry submitted for the current frame; may be null/empty. */
@@ -159,6 +190,8 @@ public final class VulkanBackend implements RenderBackend {
         this.bindlessTextures = new BindlessTextureTable(device, resources);
         this.materialTable = new MaterialTable(device);
 
+        this.geometryArena = new GeometryArena(device, ARENA_MAX_VERTICES, ARENA_MAX_INDICES);
+
         this.frames = new FrameSync[config.framesInFlight()];
         for (int i = 0; i < frames.length; i++) {
             frames[i] = new FrameSync(device);
@@ -196,6 +229,9 @@ public final class VulkanBackend implements RenderBackend {
         if (uiPass != null) {
             uiPass.destroy();
         }
+        if (geometryArena != null) {
+            geometryArena.destroy();
+        }
         gBuffer.destroy();
         swapchain.destroy();
         device.destroy();
@@ -221,6 +257,23 @@ public final class VulkanBackend implements RenderBackend {
     @Override
     public GpuMesh uploadMesh(MeshData data) {
         return new VulkanMesh(device, data);
+    }
+
+    @Override
+    public engine.helios.rendering.rendering.mesh.ArenaMesh uploadChunkGeometry(MeshData data) {
+        return geometryArena.upload(data);
+    }
+
+    @Override
+    public String chunkArenaStats() {
+        return geometryArena != null ? geometryArena.stats() : "arena=null";
+    }
+
+    @Override
+    public void flushChunkUploads() {
+        if (geometryArena != null) {
+            geometryArena.flushUploads();
+        }
     }
 
     @Override
@@ -424,8 +477,11 @@ public final class VulkanBackend implements RenderBackend {
                     .sType(VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO);
             check(vkBeginCommandBuffer(cmd, begin), "Beginning the frame command buffer");
 
+            long arenaVertexBuffer = geometryArena != null ? geometryArena.vertexBuffer() : VK_NULL_HANDLE;
+            long arenaIndexBuffer = geometryArena != null ? geometryArena.indexBuffer() : VK_NULL_HANDLE;
             DeferredPasses.record(cmd, gBuffer, swapchain, imageIndex, currentFrame,
-                    pipelines, frameResources, drawList, camera, lighting,
+                    pipelines, frameResources, drawList, arenaVertexBuffer, arenaIndexBuffer,
+                    camera, lighting,
                     bindlessTextures.descriptorSet(), materialTable.descriptorSet(),
                     uiPass, uiData);
 

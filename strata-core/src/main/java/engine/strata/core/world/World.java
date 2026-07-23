@@ -13,8 +13,8 @@ import engine.strata.core.util.math.Random;
 import engine.strata.core.world.block.Block;
 import engine.strata.core.world.chunk.ChunkGenerator;
 import engine.strata.core.world.chunk.ChunkManager;
+import engine.strata.core.world.chunk.Chunk;
 import engine.strata.core.world.chunk.ChunkPos;
-import engine.strata.core.world.chunk.SubChunk;
 import engine.strata.core.world.mesh.ChunkMeshBuilder;
 import engine.strata.core.world.render.MaterialRegistry;
 import org.apache.logging.log4j.Logger;
@@ -63,6 +63,7 @@ public final class World {
 
     // Player position tracking for chunk loading
     private int lastPlayerChunkX = Integer.MAX_VALUE;
+    private int lastPlayerChunkY = Integer.MAX_VALUE;
     private int lastPlayerChunkZ = Integer.MAX_VALUE;
     private static final int CHUNK_UPDATE_THRESHOLD = 1; // Update chunks every N chunks moved
 
@@ -99,9 +100,11 @@ public final class World {
      * @param renderDistance the chunk render distance.
      */
     public void start(int renderDistance) {
-        chunkManager.setRenderDistance(renderDistance);
+        chunkManager.setHorizontalRenderDistance(renderDistance);
+        chunkManager.setVerticalRenderDistance(Math.max(1, renderDistance / 2));
         chunkGenerator.start();
         chunkMeshBuilder.start();
+        engine.strata.core.registries.ItemRegistry.bootstrapBlockItems();
         LOG.info("[World] - Start - Chunk generation and meshing threads started");
     }
 
@@ -127,27 +130,37 @@ public final class World {
     // ===============================================================
 
     /**
-     * Updates chunks around player with movement threshold.
-     * Uses square radius loading pattern starting from player chunk.
+     * Updates chunks around the player with a movement threshold, now tracking
+     * all three axes so vertical travel streams chunks just like horizontal
+     * travel. The streaming pipeline fires when the player crosses at least
+     * {@link #CHUNK_UPDATE_THRESHOLD} chunks on any axis.
      */
     private void updateChunksAroundPlayer(Entity player) {
         Vec3d pos = player.getPosition();
-        int playerChunkX = Math.floorDiv((int) Math.floor(pos.getX()), SubChunk.SIZE);
-        int playerChunkZ = Math.floorDiv((int) Math.floor(pos.getZ()), SubChunk.SIZE);
+        int playerChunkX = Math.floorDiv((int) Math.floor(pos.getX()), Chunk.SIZE);
+        int playerChunkY = Math.floorDiv((int) Math.floor(pos.getY()), Chunk.SIZE);
+        int playerChunkZ = Math.floorDiv((int) Math.floor(pos.getZ()), Chunk.SIZE);
+
+        // Keep the mesher's priority centre on the player every tick so meshing
+        // stays nearest-first even between chunk-boundary crossings.
+        chunkMeshBuilder.setCenter(playerChunkX, playerChunkY, playerChunkZ);
 
         int dx = Math.abs(playerChunkX - lastPlayerChunkX);
+        int dy = Math.abs(playerChunkY - lastPlayerChunkY);
         int dz = Math.abs(playerChunkZ - lastPlayerChunkZ);
-        if (dx < CHUNK_UPDATE_THRESHOLD && dz < CHUNK_UPDATE_THRESHOLD) {
+        if (dx < CHUNK_UPDATE_THRESHOLD && dy < CHUNK_UPDATE_THRESHOLD
+                && dz < CHUNK_UPDATE_THRESHOLD) {
             return;
         }
         lastPlayerChunkX = playerChunkX;
+        lastPlayerChunkY = playerChunkY;
         lastPlayerChunkZ = playerChunkZ;
 
-        for (ChunkPos toLoad : chunkManager.getChunksToLoad(pos.getX(), pos.getZ())) {
-            chunkGenerator.requestGeneration(toLoad.x(), toLoad.z());
+        for (ChunkPos toLoad : chunkManager.getChunksToLoad(pos.getX(), pos.getY(), pos.getZ())) {
+            chunkGenerator.requestGeneration(toLoad.x(), toLoad.y(), toLoad.z());
         }
-        for (ChunkPos toUnload : chunkManager.getChunksToUnload(pos.getX(), pos.getZ())) {
-            chunkManager.removeChunk(toUnload.x(), toUnload.z());
+        for (ChunkPos toUnload : chunkManager.getChunksToUnload(pos.getX(), pos.getY(), pos.getZ())) {
+            chunkManager.removeChunk(toUnload.x(), toUnload.y(), toUnload.z());
         }
     }
 
@@ -156,19 +169,21 @@ public final class World {
      * starts so the player does not fall through ungenerated terrain.
      *
      * @param x spawn world X.
+     * @param y spawn world Y.
      * @param z spawn world Z.
      */
-    public void preloadChunks(double x, double z) {
-        for (ChunkPos toLoad : chunkManager.getChunksToLoad(x, z)) {
-            chunkGenerator.requestGeneration(toLoad.x(), toLoad.z());
+    public void preloadChunks(double x, double y, double z) {
+        for (ChunkPos toLoad : chunkManager.getChunksToLoad(x, y, z)) {
+            chunkGenerator.requestGeneration(toLoad.x(), toLoad.y(), toLoad.z());
         }
-        LOG.info("[World] - Preload - Requested spawn chunks around [{}, {}]", x, z);
+        LOG.info("[World] - Preload - Requested spawn chunks around [{}, {}, {}]", x, y, z);
     }
 
     private void requestDirtyMeshes() {
         for (var chunk : chunkManager.getAllChunks()) {
             if (chunk.isGenerated() && chunk.needsRemesh()) {
-                chunkMeshBuilder.requestMesh(new ChunkPos(chunk.getChunkX(), chunk.getChunkZ()));
+                chunkMeshBuilder.requestMesh(
+                        new ChunkPos(chunk.getChunkX(), chunk.getChunkY(), chunk.getChunkZ()));
             }
         }
     }
@@ -231,8 +246,8 @@ public final class World {
     /**
      * Checks if the chunk at the given world position is loaded.
      */
-    public boolean isChunkLoaded(double worldX, double worldZ) {
-        return chunkManager.isChunkLoadedAtWorldPos(worldX, worldZ);
+    public boolean isChunkLoaded(double worldX, double worldY, double worldZ) {
+        return chunkManager.isChunkLoadedAtWorldPos(worldX, worldY, worldZ);
     }
 
     // ===============================================================

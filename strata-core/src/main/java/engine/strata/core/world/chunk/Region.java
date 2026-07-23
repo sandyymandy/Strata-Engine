@@ -13,11 +13,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * This optimization significantly reduces the number of frustum tests
  * from potentially thousands of chunks to dozens of regions.
  */
-public class Region {
+public class  Region {
     private static final Logger LOG = CoreLogger.get(Region.class);
 
     public static final int SIZE = 16; // 16 chunks per dimension
-    public static final int BLOCK_SIZE = SIZE * SubChunk.SIZE; // 512 blocks
+    public static final int BLOCK_SIZE = SIZE * Chunk.SIZE; // 512 blocks
 
     // Region position in region coordinates
     private final int regionX;
@@ -60,23 +60,23 @@ public class Region {
      * Adds a chunk to this region.
      */
     public void addChunk(Chunk chunk) {
-        long key = packChunkKey(chunk.getChunkX(), chunk.getChunkZ());
+        long key = packChunkKey(chunk.getChunkX(), chunk.getChunkY(), chunk.getChunkZ());
         chunks.put(key, chunk);
     }
 
     /**
      * Removes a chunk from this region.
      */
-    public void removeChunk(int chunkX, int chunkZ) {
-        long key = packChunkKey(chunkX, chunkZ);
+    public void removeChunk(int chunkX, int chunkY, int chunkZ) {
+        long key = packChunkKey(chunkX, chunkY, chunkZ);
         chunks.remove(key);
     }
 
     /**
      * Gets a chunk from this region.
      */
-    public Chunk getChunk(int chunkX, int chunkZ) {
-        long key = packChunkKey(chunkX, chunkZ);
+    public Chunk getChunk(int chunkX, int chunkY, int chunkZ) {
+        long key = packChunkKey(chunkX, chunkY, chunkZ);
         return chunks.get(key);
     }
 
@@ -137,10 +137,13 @@ public class Region {
     }
 
     /**
-     * Packs chunk coordinates into a single long for use as a map key.
+     * Packs 3D chunk coordinates into a single long for use as a map key,
+     * allocating 21 bits per axis to match the engine-wide lock-free cache key.
      */
-    private static long packChunkKey(int chunkX, int chunkZ) {
-        return ((long) chunkX << 32) | (chunkZ & 0xFFFFFFFFL);
+    private static long packChunkKey(int chunkX, int chunkY, int chunkZ) {
+        return ((chunkX & 0x1FFFFFL) << 42)
+                | ((chunkY & 0x1FFFFFL) << 21)
+                | (chunkZ & 0x1FFFFFL);
     }
 
     /**

@@ -1,141 +1,60 @@
 package engine.helios.physics;
 
-import engine.helios.physics.jolt.ChunkCollisionManager;
-import engine.helios.physics.jolt.CharacterController;
-import engine.helios.physics.jolt.PhysicsMaterialType;
-import engine.helios.physics.jolt.PhysicsWorld;
-import engine.strata.core.registries.BlockRegistry;
+import engine.helios.physics.core.PhysicsWorld;
+import engine.helios.physics.creation.PhysicsCreation;
+import engine.helios.physics.dynamic.DynamicBody;
+import engine.helios.physics.dynamic.DynamicBodyManager;
+import engine.helios.physics.dynamic.PlayerManipulator;
+import engine.strata.core.item.ItemStack;
+import java.util.List;
 import engine.strata.core.util.BlockPos;
 import engine.strata.core.util.CoreLogger;
-import engine.strata.core.util.Vec3d;
 import engine.strata.core.world.World;
-import engine.strata.core.world.block.Block;
 import org.apache.logging.log4j.Logger;
-
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
 
 // ===============================================================
 // PhysicsManager
 // ===============================================================
 
 /**
- * The per-{@code World} physics orchestrator: it owns the {@link PhysicsWorld}
- * and its {@link ChunkCollisionManager}, gives every registered {@link RigidBody} a
- * {@link CharacterController}, and drives one fixed simulation step per tick.
+ * The per-{@link World} physics orchestrator — the single public entry point
+ * the game layer uses to interact with the custom physics engine.
  *
- * <p>The old manager did all the work itself &mdash; gravity, swept-AABB
- * collision, entity-vs-entity resolution &mdash; in Java, on the tick thread, and
- * scaled everything by the render interpolation fraction, which is why it felt
- * laggy. This manager delegates all of that to Jolt and does only orchestration:
- * decide which blocks need collision bodies, feed each entity's movement intent
- * into its character, step the simulation once at a fixed timestep, and copy the
- * resolved positions back onto the entities.
+ * <p>PhysicsManager owns the {@link PhysicsWorld} and acts as the bridge
+ * between the game-layer entity model ({@link RigidBody}) and the internal
+ * physics state ({@code EntityBody}, {@code DynamicBody}, etc.).
+ * It is constructed by {@link World} and kept alive for the world's lifetime.
  *
- * <p>Block collision is streamed. Each tick the manager unions a cubic window
- * around every registered body into a set of active regions and hands it to the
- * block-body factory, which materialises static bodies for solid blocks in those
- * regions and releases the rest &mdash; so the physics world only ever holds
- * collision geometry near the things that can collide with it.
+ * <p><b>Integration with {@code engine.strata.core.world}:</b>
+ * <ul>
+ *   <li>Constructed with a {@link World} reference; block data, chunk loading
+ *       state, and block IDs are read from it directly on the tick thread.</li>
+ *   <li>{@link World#setBlock} calls {@link #onBlockChanged} so the block
+ *       shape cache is invalidated synchronously with every edit.</li>
+ *   <li>Entity positions set by {@link World} entity management call
+ *       {@link #registerRigidBody} / {@link #unregisterRigidBody}.</li>
+ * </ul>
+ *
+ * <p><b>Current implementation: Phases B–D.</b>
+ * Entity rigid bodies (living entities driven by a {@link RigidBody}) are
+ * fully simulated: swept-AABB collision against all block shapes, step-up,
+ * surface friction, and gravity. Dynamic objects (System 3), physics creations
+ * (System 4), and the parallel threading layer (Phase E) are stubs to be
+ * filled in subsequent phases.
  */
 public final class PhysicsManager {
 
     private static final Logger LOG = CoreLogger.get(PhysicsManager.class);
 
-    /**
-     * Horizontal collision window radius in blocks. Sections within this
-     * distance in X and Z are kept resident. One full section of padding beyond
-     * the player's current section ensures wall collision is always available.
-     */
-    private static final int H_WINDOW_BLOCKS = ChunkCollisionManager.SECTION_SIZE;
-
-    /**
-     * Vertical collision window radius in blocks. Kept smaller than the
-     * horizontal window so the player moving to extreme Y (open sky, deep
-     * underground) does not stream dozens of empty sections. Two sections in Y
-     * is enough: the one the player occupies and one above or below it.
-     */
-    /*
-     * Vertical collision window. A full section (not half) so that building
-     * straight up keeps the section you're standing on — and the one above —
-     * resident, instead of the edit falling into pendingEdits and the collision
-     * body only appearing after you move back into range.
-     */
-    private static final int V_WINDOW_BLOCKS = ChunkCollisionManager.SECTION_SIZE;
-
-    private final World world;
-    private final PhysicsWorld physics;
-    private final ChunkCollisionManager blockBodies;
-
-    private final List<RigidBody> bodies = new ArrayList<>();
-
-    // Per-tick statistics.
-    private int activeBodies = 0;
+    private final PhysicsWorld physicsWorld;
 
     // ═══════════════════════════════════════════════════════════════════════
     // Construction
     // ═══════════════════════════════════════════════════════════════════════
 
-    /**
-     * Creates the physics world and block-body streamer for a world.
-     *
-     * @param world the world to simulate.
-     */
     public PhysicsManager(World world) {
-        this.world = world;
-        this.physics = new PhysicsWorld();
-        this.blockBodies = new ChunkCollisionManager(world, physics);
-        LOG.info("[PhysicsManager] - Init - Jolt physics manager ready");
-    }
-
-    // ═══════════════════════════════════════════════════════════════════════
-    // Registration
-    // ═══════════════════════════════════════════════════════════════════════
-
-    /**
-     * Registers a body with the simulation, building its capsule character from
-     * the body's collision box and spawning it at the body's current position.
-     * Idempotent for a body already registered.
-     *
-     * @param body the rigid body to simulate.
-     */
-    public void registerRigidBody(RigidBody body) {
-        if (body == null || body.hasController()) {
-            return;
-        }
-
-        float width = body.getWidth();
-        float height = body.getHeight();
-        float radius = Math.max(0.1f, width * 0.5f);
-        // The capsule needs height > 2 * radius; clamp defensively.
-        float safeHeight = Math.max(height, 2.0f * radius + 0.1f);
-
-        Vec3d pos = body.getPosition();
-        CharacterController controller = new CharacterController(
-                physics, radius, safeHeight, pos.getX(), pos.getY(), pos.getZ());
-
-        body.attachController(controller);
-        bodies.add(body);
-        LOG.debug("[PhysicsManager] - Register - Body registered ({} total)", bodies.size());
-    }
-
-    /**
-     * Removes a body from the simulation and destroys its character.
-     *
-     * @param body the body to remove.
-     */
-    public void unregisterRigidBody(RigidBody body) {
-        if (body == null) {
-            return;
-        }
-        CharacterController controller = body.getController();
-        if (controller != null) {
-            controller.destroy();
-            body.attachController(null);
-        }
-        bodies.remove(body);
+        this.physicsWorld = new PhysicsWorld(world);
+        LOG.info("[PhysicsManager] - Init - Custom physics manager ready");
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -143,157 +62,147 @@ public final class PhysicsManager {
     // ═══════════════════════════════════════════════════════════════════════
 
     /**
-     * Advances physics by one fixed tick: stream block bodies around the entities,
-     * push each entity's movement intent into its character, step Jolt once, then
-     * read resolved positions back onto the entities.
+     * Advances the physics simulation by one fixed tick.
+     * Called from {@link World#tick()} once per game tick.
      */
     public void tick() {
-        activeBodies = 0;
-
-        // 1. Stream the static block bodies that surround the entities.
-        streamBlockBodies();
-
-        // 2. Push movement intent into each character.
-        for (RigidBody body : bodies) {
-            CharacterController controller = body.getController();
-            if (controller == null) {
-                continue;
-            }
-            activeBodies++;
-
-            if (body.isNoClip()) {
-                /*
-                 * Noclip / free-fly: bypass collision entirely by teleporting the
-                 * character to the position the entity computed itself. Keeps
-                 * debug fly-through working without leaving the physics world.
-                 */
-                Vec3d p = body.getPosition();
-                controller.teleport(p.getX(), p.getY(), p.getZ());
-                continue;
-            }
-
-            PhysicsMaterialType groundMaterial = resolveGroundMaterial(body);
-            boolean jump = body.consumeJumpRequest();
-            float jumpSpeed = body.getJumpSpeed();
-
-            Vec3d v = body.getVelocity();
-            controller.move(v.getX(), v.getZ(), jump, jumpSpeed, groundMaterial);
-        }
-
-        // 3. Step the simulation once at the fixed timestep.
-        physics.step();
-
-        // 4. Read resolved positions back onto the entities.
-        for (RigidBody body : bodies) {
-            if (body.isNoClip()) {
-                // Position is authoritative on the entity in noclip; don't overwrite.
-                continue;
-            }
-            body.syncFromController();
-        }
+        physicsWorld.step();
     }
 
-    /**
-     * Unions a collision window around every registered body and reconciles the
-     * resident block bodies with that set.
-     */
-    private void streamBlockBodies() {
-        Set<ChunkCollisionManager.SectionKey> active = new HashSet<>();
-        for (RigidBody body : bodies) {
-            if (!body.hasController()) {
-                continue;
-            }
-            Vec3d p = body.getPosition();
-            active.addAll(ChunkCollisionManager.sectionsAround(
-                    p.getX(), p.getY(), p.getZ(), H_WINDOW_BLOCKS, V_WINDOW_BLOCKS));
-        }
-        blockBodies.sync(active);
-    }
+    // ═══════════════════════════════════════════════════════════════════════
+    // Entity registration
+    // ═══════════════════════════════════════════════════════════════════════
 
     /**
-     * Resolves the physics material of the block directly beneath a body's feet,
-     * used to make ice, honey, and bouncy blocks feel different underfoot.
+     * Registers an entity with the simulation. An {@code EntityBody} is created
+     * from the entity's current position and collision box dimensions and added
+     * to the active body set.
      *
-     * @param body the body to sample under.
-     * @return the supporting block's material, or {@code null} if the block below
-     *         is air or unknown.
+     * @param entity the entity to register; no-op if {@code null}.
      */
-    private PhysicsMaterialType resolveGroundMaterial(RigidBody body) {
-        Vec3d p = body.getPosition();
-        BlockPos below = new BlockPos(p.getX(), p.getY() - 0.1, p.getZ());
-        short blockId = world.getBlockId(below);
-        if (blockId == 0) {
-            return null;
+    public void registerRigidBody(RigidBody entity) {
+        if (entity == null) {
+            return;
         }
-        Block block = BlockRegistry.getByNumericId(blockId);
-        return block != null ? block.getPhysicsMaterial() : null;
+        physicsWorld.addEntity(entity);
+        LOG.debug("[PhysicsManager] - Register - Entity body added");
+    }
+
+    /**
+     * Removes an entity from the simulation and destroys its {@code EntityBody}.
+     *
+     * @param entity the entity to remove; no-op if {@code null}.
+     */
+    public void unregisterRigidBody(RigidBody entity) {
+        if (entity == null) {
+            return;
+        }
+        physicsWorld.removeEntity(entity);
+        LOG.debug("[PhysicsManager] - Unregister - Entity body removed");
     }
 
     // ═══════════════════════════════════════════════════════════════════════
-    // Block edits
+    // Block invalidation
     // ═══════════════════════════════════════════════════════════════════════
 
     /**
-     * Notifies the streamer that a block changed so the surrounding collision
-     * bodies are rebuilt. Call after a place or break.
+     * Invalidates the block shape cache entry for the edited position so the
+     * next physics query re-resolves from the world. Called synchronously from
+     * {@link World#setBlock} before the tick resumes.
      *
      * @param pos the edited block position.
      */
     public void onBlockChanged(BlockPos pos) {
-        blockBodies.invalidateAt(pos);
+        physicsWorld.invalidateBlock(pos);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
-    // Teardown & stats
+    // Dynamic bodies (System 3)
     // ═══════════════════════════════════════════════════════════════════════
 
-    /** Destroys all characters and block bodies but keeps the physics world. */
-    public void clear() {
-        for (RigidBody body : bodies) {
-            CharacterController controller = body.getController();
-            if (controller != null) {
-                controller.destroy();
-                body.attachController(null);
-            }
-        }
-        bodies.clear();
-        blockBodies.clear();
-        LOG.info("[PhysicsManager] - Clear - All bodies cleared");
+    /**
+     * Spawns a dynamic body carrying an {@link ItemStack} at the given world
+     * position. The body falls, bounces, and slides according to the block it
+     * rests on. Returns the UUID of the new body for later despawn.
+     *
+     * @param stack   the item stack this body represents.
+     * @param x       world X of the spawn point.
+     * @param y       world Y of the spawn point.
+     * @param z       world Z of the spawn point.
+     * @return the new physics body.
+     */
+    public DynamicBody dropItem(ItemStack stack, double x, double y, double z) {
+        return physicsWorld.getDynamicBodies().spawnItem(stack, x, y, z);
     }
 
-    /** Fully releases the physics world. The manager is inert afterwards. */
+    /**
+     * Despawns the dynamic body with the given id (e.g. when a dropped item is
+     * picked up or a prop is destroyed).
+     *
+     * @param id the body's UUID.
+     * @return {@code true} if the body existed and was removed.
+     */
+    public boolean despawnBody(java.util.UUID id) {
+        return physicsWorld.getDynamicBodies().despawn(id);
+    }
+
+    /** @return the dynamic body manager for direct access. */
+    public DynamicBodyManager getDynamicBodies() {
+        return physicsWorld.getDynamicBodies();
+    }
+
+    /** @return the player manipulation system (grab / hold / throw). */
+    public PlayerManipulator getManipulator() {
+        return physicsWorld.getManipulator();
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // Physics Creations (System 4)
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * Registers a {@link PhysicsCreation} (player-built vehicle or structure)
+     * with the simulation. The creation receives gravity, force applicator
+     * impulses, and full world collision from this tick onwards.
+     *
+     * @param creation the creation to register.
+     */
+    public void addCreation(PhysicsCreation creation) {
+        physicsWorld.addCreation(creation);
+    }
+
+    /** Removes a creation from the simulation. */
+    public void removeCreation(PhysicsCreation creation) {
+        physicsWorld.removeCreation(creation);
+    }
+
+    /** @return an unmodifiable view of all live creations. */
+    public List<PhysicsCreation> getCreations() {
+        return physicsWorld.getCreations();
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // Teardown & debug
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /** Releases all physics resources. Called when the world is unloaded. */
     public void shutdown() {
-        for (RigidBody body : bodies) {
-            CharacterController controller = body.getController();
-            if (controller != null) {
-                controller.destroy();
-                body.attachController(null);
-            }
-        }
-        bodies.clear();
-        blockBodies.shutdown();
-        physics.shutdown();
+        physicsWorld.shutdown();
         LOG.info("[PhysicsManager] - Shutdown - Physics manager released");
     }
 
-    /** @return debug summary of the physics state. */
-    public String getDebugInfo() {
-        return String.format("Physics: %d bodies active, %d block regions, %d jolt bodies",
-                activeBodies, blockBodies.residentSectionCount(), physics.bodyCount());
+    /** @return all active entity physics bodies — used by the debug renderer. */
+    public java.util.List<engine.helios.physics.entity.EntityBody> getEntityBodies() {
+        return physicsWorld.getEntityBodies();
     }
 
-    /** @return the number of bodies stepped this tick. */
-    public int getActivePhysicsCount() {
-        return activeBodies;
+    /** @return a single-line debug summary for the HUD. */
+    public String getDebugInfo() {
+        return physicsWorld.getDebugInfo();
     }
 
     /** @return the underlying physics world, for advanced callers. */
     public PhysicsWorld getPhysicsWorld() {
-        return physics;
-    }
-
-    /** @return the chunk collision manager, for debug geometry collection. */
-    public ChunkCollisionManager getChunkCollisionManager() {
-        return blockBodies;
+        return physicsWorld;
     }
 }

@@ -43,10 +43,41 @@ public record ChunkMeshData(ChunkPos pos, float[] vertices, int[] indices,
      * @return an uploadable mesh payload.
      */
     public MeshData toMeshData() {
+        return build(vertices);
+    }
+
+    /**
+     * Converts this CPU mesh into a {@link MeshData} with the chunk's world origin
+     * baked into every vertex position, for the shared-arena indirect path.
+     *
+     * <p>The mesher emits chunk-local positions and the old per-chunk draw applied
+     * a per-chunk model translation; the arena path instead draws every chunk with
+     * one shared identity model, so the world offset must live in the vertices.
+     * The remaining vertex attributes (normal, tangent, UV, colour) are copied
+     * unchanged.
+     *
+     * @param originX world-space X of the chunk's local origin.
+     * @param originY world-space Y of the chunk's local origin.
+     * @param originZ world-space Z of the chunk's local origin.
+     * @return an uploadable, world-space mesh payload.
+     */
+    public MeshData toWorldMeshData(float originX, float originY, float originZ) {
+        float[] world = vertices.clone();
+        int stride = VertexLayout.FLOATS_PER_VERTEX;
+        for (int v = 0; v < vertexCount; v++) {
+            int base = v * stride;
+            world[base]     += originX;
+            world[base + 1] += originY;
+            world[base + 2] += originZ;
+        }
+        return build(world);
+    }
+
+    private MeshData build(float[] verts) {
         ByteBuffer vertexBytes = ByteBuffer
                 .allocateDirect(vertexCount * VertexLayout.STRIDE_BYTES)
                 .order(ByteOrder.nativeOrder());
-        vertexBytes.asFloatBuffer().put(vertices, 0, vertexCount * VertexLayout.FLOATS_PER_VERTEX);
+        vertexBytes.asFloatBuffer().put(verts, 0, vertexCount * VertexLayout.FLOATS_PER_VERTEX);
 
         ByteBuffer indexBytes = ByteBuffer
                 .allocateDirect(indexCount * Integer.BYTES)

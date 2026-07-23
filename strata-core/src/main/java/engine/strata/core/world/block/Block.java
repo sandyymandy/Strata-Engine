@@ -1,6 +1,6 @@
 package engine.strata.core.world.block;
 
-import engine.helios.physics.jolt.PhysicsMaterialType;
+import engine.helios.physics.material.PhysicsMaterialType;
 import engine.strata.core.util.math.AABB;
 import java.util.List;
 import engine.strata.api.registry.Identifier;

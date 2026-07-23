@@ -1,7 +1,9 @@
 package engine.strata.core.debug;
 
 import engine.helios.physics.PhysicsManager;
-import engine.helios.physics.jolt.ChunkCollisionManager;
+import engine.helios.physics.dynamic.DynamicBody;
+import engine.helios.physics.entity.EntityBody;
+import engine.strata.core.item.ItemStack;
 import engine.helios.rendering.rendering.HeliosRenderEngine;
 import engine.helios.rendering.rendering.frame.DrawList;
 import engine.helios.rendering.rendering.mesh.GpuMesh;
@@ -14,7 +16,6 @@ import engine.strata.core.world.block.FaceMaterial;
 import engine.strata.core.world.chunk.Chunk;
 import engine.strata.core.world.chunk.ChunkManager;
 import engine.strata.core.world.chunk.Region;
-import engine.strata.core.world.chunk.SubChunk;
 import engine.strata.core.world.render.MaterialRegistry;
 import org.apache.logging.log4j.Logger;
 import org.joml.Matrix4f;
@@ -99,6 +100,7 @@ public final class DebugRenderer {
 
     private boolean chunkBordersDirty  = true;
     private int lastCollisionRevision = -1;
+    private int frameCounter = 0; // monotonic, forces collision mesh rebuild every frame while overlay active
     private boolean regionBordersDirty = true;
 
     // ── Scratch builders ──────────────────────────────────────────────────────
@@ -236,9 +238,7 @@ public final class DebugRenderer {
              * re-uploading this large mesh every frame was the cause of the
              * ~180→80 fps drop; now a static view costs nothing per frame.
              */
-            int rev = (physicsManager != null)
-                    ? physicsManager.getChunkCollisionManager().debugRevision()
-                    : 0;
+            int rev = ++frameCounter; // rebuild every frame: items move, so cached mesh goes stale
             if (collisionMesh == null || rev != lastCollisionRevision) {
                 collisionMesh = rebuildCollision(collisionMesh);
                 lastCollisionRevision = rev;
@@ -266,11 +266,11 @@ public final class DebugRenderer {
         if (chunkManager != null) {
             for (Chunk chunk : chunkManager.getAllChunks()) {
                 if (!chunk.isGenerated()) continue;
-                int[] yr = chunk.getYRange();
-                if (yr == null) continue;
-                float x0 = chunk.getChunkX() * (float) SubChunk.SIZE;
-                float z0 = chunk.getChunkZ() * (float) SubChunk.SIZE;
-                addWireBox(x0, yr[0], z0, x0 + SubChunk.SIZE, yr[1], z0 + SubChunk.SIZE, chunkBorderMatIdx);
+                float x0 = chunk.getChunkX() * (float) Chunk.SIZE;
+                float y0 = chunk.getChunkY() * (float) Chunk.SIZE;
+                float z0 = chunk.getChunkZ() * (float) Chunk.SIZE;
+                addWireBox(x0, y0, z0,
+                        x0 + Chunk.SIZE, y0 + Chunk.SIZE, z0 + Chunk.SIZE, chunkBorderMatIdx);
             }
         }
         return upload(old);
@@ -292,21 +292,48 @@ public final class DebugRenderer {
 
     private GpuMesh rebuildCollision(GpuMesh old) {
         verts.clear(); indices.clear();
-        if (physicsManager != null) {
-            float e = COLLISION_INFLATE;
-            for (ChunkCollisionManager.SectionDebugData sec
-                    : physicsManager.getChunkCollisionManager().collectDebugGeometry()) {
-                float ox = sec.originX(), oy = sec.originY(), oz = sec.originZ();
-                for (AABB box : sec.boxes()) {
-                    // Inflate by a small epsilon so the wireframe hovers just
-                    // outside the collision surface instead of z-fighting it.
-                    addWireBox(
-                        ox + (float) box.getMinX() - e, oy + (float) box.getMinY() - e, oz + (float) box.getMinZ() - e,
-                        ox + (float) box.getMaxX() + e, oy + (float) box.getMaxY() + e, oz + (float) box.getMaxZ() + e,
-                        collisionMatIdx);
-                }
-            }
+
+        if (physicsManager == null) {
+            return upload(old);
         }
+
+        float e = COLLISION_INFLATE;
+
+        /*
+         * Dynamic bodies — dropped items, props.
+         * Rendered slightly larger (more inflation) so they are easy to spot
+         * even when resting flat on a block.
+         */
+        float ie = e + 0.04f;
+        for (DynamicBody body : physicsManager.getDynamicBodies().getAll()) {
+            engine.strata.core.util.math.AABB aabb = body.getWorldAABB();
+            addWireBox(
+                    (float) aabb.getMin().getX() - ie,
+                    (float) aabb.getMin().getY() - ie,
+                    (float) aabb.getMin().getZ() - ie,
+                    (float) aabb.getMax().getX() + ie,
+                    (float) aabb.getMax().getY() + ie,
+                    (float) aabb.getMax().getZ() + ie,
+                    collisionMatIdx);
+        }
+
+        /*
+         * Entity bodies (living entities) — show their swept AABB so it is
+         * easy to verify step-up, ground probe, and surface friction behaviour.
+         */
+        for (EntityBody entity : physicsManager.getEntityBodies()) {
+            double px = entity.getPosX();
+            double py = entity.getPosY();
+            double pz = entity.getPosZ();
+            double hw = entity.getHalfW();
+            double hd = entity.getHalfD();
+            double ht = entity.getHeight();
+            addWireBox(
+                    (float)(px - hw) - e, (float) py - e, (float)(pz - hd) - e,
+                    (float)(px + hw) + e, (float)(py + ht) + e, (float)(pz + hd) + e,
+                    collisionMatIdx);
+        }
+
         return upload(old);
     }
 
@@ -355,13 +382,12 @@ public final class DebugRenderer {
 
     private void vert(float x,float y,float z, float nx,float ny,float nz,
                       float u,float v, int matIdx) {
-        // pos(3) normal(3) tangent(4) uv(2) colour(4)  — VertexLayout.FLOATS_PER_VERTEX = 16
+        // Compact VertexLayout: pos(3) normal(3) uv(2) material(1) — 9 floats.
+        // The vertex shader reconstructs the tangent, so none is emitted here.
         verts.add(x);  verts.add(y);  verts.add(z);
         verts.add(nx); verts.add(ny); verts.add(nz);
-        verts.add(1f); verts.add(0f); verts.add(0f); verts.add(1f); // tangent
         verts.add(u);  verts.add(v);
-        // colour.x = material index (float-encoded, read back as int by the vertex shader)
-        verts.add((float) matIdx); verts.add(0f); verts.add(0f); verts.add(1f);
+        verts.add((float) matIdx);
     }
 
     // ===============================================================

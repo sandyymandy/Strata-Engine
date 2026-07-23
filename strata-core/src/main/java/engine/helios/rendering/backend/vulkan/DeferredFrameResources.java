@@ -43,6 +43,15 @@ final class DeferredFrameResources {
      */
     static final int LIGHTING_UBO_SIZE = (16 + 16) * Float.BYTES;
 
+    /** Bytes of one {@code VkDrawIndexedIndirectCommand} (5 x uint32). */
+    static final int INDIRECT_CMD_SIZE = 5 * Integer.BYTES;
+
+    /**
+     * Maximum chunk draws recorded into one frame's indirect command buffer.
+     * Sized well above any realistic visible chunk count; excess is clamped.
+     */
+    static final int MAX_INDIRECT_DRAWS = 32768;
+
     private final VulkanDevice device;
     private final DeferredPipelines pipelines;
     private final int framesInFlight;
@@ -52,6 +61,13 @@ final class DeferredFrameResources {
 
     private final VulkanBuffer[] cameraBuffers;
     private final VulkanBuffer[] lightingBuffers;
+
+    /**
+     * Host-visible indirect draw-command buffers, one per frame-in-flight so the
+     * CPU can write frame {@code N+1}'s commands while the GPU still reads frame
+     * {@code N}'s (the same double-buffering the uniform buffers use).
+     */
+    private final VulkanBuffer[] indirectBuffers;
 
     private final long[] geometrySets;
     private final long[] lightingSets;
@@ -69,6 +85,7 @@ final class DeferredFrameResources {
 
         this.cameraBuffers = new VulkanBuffer[framesInFlight];
         this.lightingBuffers = new VulkanBuffer[framesInFlight];
+        this.indirectBuffers = new VulkanBuffer[framesInFlight];
         this.geometrySets = new long[framesInFlight];
         this.lightingSets = new long[framesInFlight];
 
@@ -77,6 +94,9 @@ final class DeferredFrameResources {
                     VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
             lightingBuffers[i] = new VulkanBuffer(device, LIGHTING_UBO_SIZE,
                     VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+            indirectBuffers[i] = new VulkanBuffer(device,
+                    (long) MAX_INDIRECT_DRAWS * INDIRECT_CMD_SIZE,
+                    VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT);
         }
 
         createSampler();
@@ -277,6 +297,10 @@ final class DeferredFrameResources {
         return lightingBuffers[frame];
     }
 
+    VulkanBuffer indirectBuffer(int frame) {
+        return indirectBuffers[frame];
+    }
+
     long geometrySet(int frame) {
         return geometrySets[frame];
     }
@@ -297,6 +321,7 @@ final class DeferredFrameResources {
         for (int i = 0; i < framesInFlight; i++) {
             cameraBuffers[i].destroy();
             lightingBuffers[i].destroy();
+            indirectBuffers[i].destroy();
         }
         vkDestroySampler(device.logical(), sampler, null);
         vkDestroyDescriptorPool(device.logical(), descriptorPool, null);

@@ -1,12 +1,11 @@
 package engine.strata.core.entity.entities;
 
+import engine.helios.physics.core.PhysicsConfig;
+import engine.helios.physics.entity.CharacterSolver;
 import engine.strata.core.entity.Entity;
 import engine.strata.core.entity.util.EntityKey;
-import engine.strata.core.input.InputSystem;
 import engine.strata.core.input.Keybinds;
-import engine.strata.core.registries.BlockRegistry;
-import engine.strata.core.world.block.Block;
-import engine.strata.core.util.BlockPos;
+import engine.strata.core.interaction.InteractionManager;
 import engine.strata.core.util.Vec3d;
 import engine.strata.core.util.math.BlockRaycast;
 import engine.strata.core.world.World;
@@ -38,20 +37,8 @@ public class PlayerEntity extends Entity {
     /** Max distance (in blocks) at which the player can interact with blocks. */
     private static final float REACH = 10;
 
-    // ── Block picker ──────────────────────────────────────────────────────────
-
-    /**
-     * The non-air blocks available in the picker, populated lazily on first use
-     * so all blocks registered after this class is loaded are included.
-     */
-    private List<Block> pickerBlocks = null;
-
-    /**
-     * Index into {@link #pickerBlocks} for the block that will be placed on the
-     * next right-click. Scrolling the mouse wheel advances or retreats this
-     * index, wrapping around at both ends.
-     */
-    private int pickerIndex = 0;
+    /** Unified interaction manager — owns holding state, block picker, input routing. */
+    private final InteractionManager interactions = new InteractionManager(this);
 
     /**
      * The block the player is currently looking at.
@@ -104,7 +91,7 @@ public class PlayerEntity extends Entity {
         // and the outline rendered by MasterRenderer).
         updateTargetedBlock();
 
-        handleBlockInteraction();
+        interactions.tick();
         handleMorph();
     }
 
@@ -174,7 +161,7 @@ public class PlayerEntity extends Entity {
             dirZ /= len;
         }
 
-        double step = speed * (1.0 / 40.0); // blocks per tick at 40 TPS
+        double step = speed * PhysicsConfig.FIXED_DT; // blocks per tick
         double vClamped = Math.max(-1.0, Math.min(1.0, vertical));
         Vec3d p = getPosition();
         getPosition().set(
@@ -184,10 +171,17 @@ public class PlayerEntity extends Entity {
     }
 
     /**
-     * Grounded movement: set the horizontal velocity intent the physics
-     * character will resolve against terrain this tick, and request a jump when
-     * the jump key is held. Vertical motion is left entirely to physics
-     * (gravity, jumps, and per-block materials such as ice and honey).
+     * Grounded movement: publishes the player's input "wish" velocity as
+     * movement intent and requests a jump when the jump key is held. Vertical
+     * motion, and all horizontal momentum integration, is left entirely to the
+     * physics {@link CharacterSolver}.
+     *
+     * <p>This method deliberately does <em>not</em> set or decay the player's
+     * actual velocity. The solver accelerates real momentum toward this wish
+     * (bounded by {@link PhysicsConfig#PLAYER_GROUND_ACCEL})
+     * and decays it with Coulomb friction and drag, so releasing every key
+     * lets the player coast to a stop at a rate the ground material dictates —
+     * quick on rough ground, a long slide on ice — instead of stopping dead.
      */
     private void handleWalkMovement(float forward, float strafe, float speed) {
         double yawRad = Math.toRadians(getHeadYaw());
@@ -207,7 +201,11 @@ public class PlayerEntity extends Entity {
             targetZ = 0;
         }
 
-        // Horizontal velocity intent; Y is preserved for gravity/jump handling.
+        // Express the desired (wish) velocity as movement intent only. The
+        // CharacterSolver integrates the real horizontal momentum from this
+        // wish each tick — acceleration toward it, then friction/drag away
+        // from it — so this method must NOT assign or decay actual velocity
+        // itself. Y is preserved for the solver's gravity/jump handling.
         setVelocity(targetX, getVelocity().getY(), targetZ);
 
         if (Keybinds.JUMP.isPressedTick()) {
@@ -221,65 +219,7 @@ public class PlayerEntity extends Entity {
         targetedBlock = BlockRaycast.raycastFromEntity(world, this, REACH);
     }
 
-    // ── Block interaction ─────────────────────────────────────────────────────
 
-    private void handleBlockInteraction() {
-        ensurePickerBlocks();
-
-        // Scroll wheel cycles the selected block.
-        int scrollDelta = InputSystem.consumeScrollDelta();
-        if (scrollDelta != 0 && !pickerBlocks.isEmpty()) {
-            pickerIndex = Math.floorMod(pickerIndex - scrollDelta, pickerBlocks.size());
-            Block selected = pickerBlocks.get(pickerIndex);
-            LOG.info("[Player] - BlockPicker - [{}/{}] {}",
-                    pickerIndex + 1, pickerBlocks.size(),
-                    selected.getId().getPath());
-        }
-
-        short blockId = pickerBlocks.isEmpty() ? 1 : pickerBlocks.get(pickerIndex).getNumericId();
-
-        if (Keybinds.PLACE.isJustPressedTick()) {
-            if (targetedBlock != null && targetedBlock.isHit()) {
-                BlockPos placePos = targetedBlock.getAdjacentPos();
-                if (placePos != null) {
-                    this.world.setBlock(placePos, blockId);
-                }
-            }
-        }
-
-        if (Keybinds.DEBUG_PLACE.isPressedTick()) {
-            this.world.setBlock(new BlockPos(this.getPosition()), blockId);
-        }
-
-        if (Keybinds.REMOVE.isJustPressedTick()) {
-            if (targetedBlock != null && targetedBlock.isHit()) {
-                this.world.setBlock(targetedBlock.getBlockPos(), (short) 0);
-            }
-        }
-    }
-
-    /**
-     * Populates {@link #pickerBlocks} on the first call by collecting every
-     * registered block except air (numeric id 0). Done lazily so blocks
-     * registered after class-load (e.g. from plugins) are included.
-     */
-    private void ensurePickerBlocks() {
-        if (pickerBlocks != null) {
-            return;
-        }
-        pickerBlocks = new java.util.ArrayList<>();
-        for (Block block : BlockRegistry.getAll()) {
-            if (block.getNumericId() == 0) {
-                continue; // skip air
-            }
-            pickerBlocks.add(block);
-        }
-        if (!pickerBlocks.isEmpty()) {
-            LOG.info("[Player] - BlockPicker - Loaded {} blocks. Scroll wheel to cycle, right-click to place. Starting with: {}",
-                    pickerBlocks.size(),
-                    pickerBlocks.get(0).getId().getPath());
-        }
-    }
 
     // ── Entity morphing ───────────────────────────────────────────────────────
 
@@ -317,16 +257,6 @@ public class PlayerEntity extends Entity {
     }
 
     // ── Accessors ─────────────────────────────────────────────────────────────
-
-    /**
-     * @return the block currently selected in the picker (the one that will be
-     *         placed on the next right-click), or {@code null} if the picker
-     *         has not been initialised yet.
-     */
-    public Block getSelectedBlock() {
-        if (pickerBlocks == null || pickerBlocks.isEmpty()) return null;
-        return pickerBlocks.get(pickerIndex);
-    }
 
     /**
      * Returns the block the player is currently looking at, or a miss result

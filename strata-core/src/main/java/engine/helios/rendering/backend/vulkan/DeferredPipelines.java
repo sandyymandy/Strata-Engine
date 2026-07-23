@@ -284,7 +284,9 @@ final class DeferredPipelines {
         try (MemoryStack stack = stackPush()) {
             VkPipelineShaderStageCreateInfo.Buffer stages = shaderStages(vert, frag, stack);
 
-            // Vertex input: one interleaved binding, five attributes.
+            // Vertex input: one interleaved binding, four attributes (the compact
+            // Phase 2b layout — position, normal, uv, material index; tangent is
+            // reconstructed in the vertex shader).
             VkVertexInputBindingDescription.Buffer binding =
                     VkVertexInputBindingDescription.calloc(1, stack);
             binding.get(0).binding(0)
@@ -292,17 +294,15 @@ final class DeferredPipelines {
                     .inputRate(VK_VERTEX_INPUT_RATE_VERTEX);
 
             VkVertexInputAttributeDescription.Buffer attrs =
-                    VkVertexInputAttributeDescription.calloc(5, stack);
+                    VkVertexInputAttributeDescription.calloc(4, stack);
             attrs.get(0).location(VertexLayout.LOC_POSITION).binding(0)
                     .format(VK_FORMAT_R32G32B32_SFLOAT).offset(VertexLayout.OFFSET_POSITION);
             attrs.get(1).location(VertexLayout.LOC_NORMAL).binding(0)
                     .format(VK_FORMAT_R32G32B32_SFLOAT).offset(VertexLayout.OFFSET_NORMAL);
-            attrs.get(2).location(VertexLayout.LOC_TANGENT).binding(0)
-                    .format(VK_FORMAT_R32G32B32A32_SFLOAT).offset(VertexLayout.OFFSET_TANGENT);
-            attrs.get(3).location(VertexLayout.LOC_UV).binding(0)
+            attrs.get(2).location(VertexLayout.LOC_UV).binding(0)
                     .format(VK_FORMAT_R32G32_SFLOAT).offset(VertexLayout.OFFSET_UV);
-            attrs.get(4).location(VertexLayout.LOC_COLOR).binding(0)
-                    .format(VK_FORMAT_R32G32B32A32_SFLOAT).offset(VertexLayout.OFFSET_COLOR);
+            attrs.get(3).location(VertexLayout.LOC_MATERIAL).binding(0)
+                    .format(VK_FORMAT_R32_SFLOAT).offset(VertexLayout.OFFSET_MATERIAL);
 
             VkPipelineVertexInputStateCreateInfo vertexInput =
                     VkPipelineVertexInputStateCreateInfo.calloc(stack)

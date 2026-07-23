@@ -2,6 +2,7 @@ package engine.helios.rendering.backend.vulkan;
 
 import engine.helios.rendering.rendering.frame.DrawList;
 import engine.helios.rendering.rendering.light.SceneLighting;
+import engine.helios.rendering.rendering.mesh.ArenaMesh;
 import engine.helios.rendering.rendering.mesh.GpuMesh;
 import engine.strata.core.client.frontend.render.Camera;
 import engine.strata.core.util.Vec3d;
@@ -13,6 +14,7 @@ import org.lwjgl.vulkan.*;
 
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
+import java.nio.LongBuffer;
 
 import static org.lwjgl.system.MemoryStack.stackPush;
 import static org.lwjgl.vulkan.KHRSwapchain.VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
@@ -37,6 +39,12 @@ import static org.lwjgl.vulkan.VK13.*;
  * data is delivered as push constants. Package-scoped to the Vulkan backend.
  */
 final class DeferredPasses {
+
+    /**
+     * Shared identity model for arena-batched chunk geometry, whose vertices are
+     * already world-space, so a single push replaces the per-chunk model matrix.
+     */
+    private static final Matrix4f IDENTITY = new Matrix4f();
 
     private DeferredPasses() {
     }
@@ -67,6 +75,8 @@ final class DeferredPasses {
                        DeferredPipelines pipelines,
                        DeferredFrameResources resources,
                        DrawList drawList,
+                       long arenaVertexBuffer,
+                       long arenaIndexBuffer,
                        Camera camera,
                        SceneLighting lighting,
                        long bindlessSet,
@@ -80,7 +90,7 @@ final class DeferredPasses {
         writeLightingUniform(resources.lightingBuffer(frameIndex), camera, lighting);
 
         recordGeometry(cmd, gBuffer, width, height, frameIndex, pipelines, resources,
-                drawList, bindlessSet, materialSet);
+                drawList, arenaVertexBuffer, arenaIndexBuffer, bindlessSet, materialSet);
         recordLighting(cmd, gBuffer, width, height, frameIndex, pipelines, resources);
         recordPresent(cmd, gBuffer, swapchain, imageIndex, width, height, pipelines, resources,
                 lighting, uiPass, uiData, frameIndex, bindlessSet);
@@ -101,6 +111,8 @@ final class DeferredPasses {
                                        DeferredPipelines pipelines,
                                        DeferredFrameResources resources,
                                        DrawList drawList,
+                                       long arenaVertexBuffer,
+                                       long arenaIndexBuffer,
                                        long bindlessSet,
                                        long materialSet) {
         GBuffer.Attachment albedo = gBuffer.albedo();
@@ -145,10 +157,67 @@ final class DeferredPasses {
                     pipelines.geometryPipelineLayout(), 0,
                     stack.longs(resources.geometrySet(frameIndex), bindlessSet, materialSet), null);
 
+            /*
+             * Reusable per-draw scratch, allocated ONCE from this frame's stack
+             * rather than per draw. The previous code allocated a 64-byte matrix
+             * plus two handle buffers from the enclosing stack frame on every
+             * iteration; because a MemoryStack frame is only freed when it is
+             * popped, a large visible set (e.g. deep underground, hundreds of
+             * chunks in frustum) exhausted the fixed ~64 KB stack and threw
+             * "Out of stack space". The draw loop is now O(1) in stack memory and
+             * immune to draw count. Vulkan copies push-constant bytes and reads
+             * the bind arrays synchronously, so a single reused buffer per kind is
+             * safe across all draws.
+             */
+            ByteBuffer modelScratch = stack.malloc(64);
+            LongBuffer vertexScratch = stack.mallocLong(1);
+            LongBuffer offsetScratch = stack.mallocLong(1).put(0, 0L);
+
+            long geometryLayout = pipelines.geometryPipelineLayout();
+
+            /*
+             * Batched chunk geometry (Phase 2a): the whole visible chunk set lives
+             * in the shared geometry arena and is drawn with ONE indexed indirect
+             * call. Per-chunk command records are written into this frame's mapped
+             * indirect buffer, the arena's vertex+index buffers are bound once, and
+             * a single identity model is pushed because chunk vertices are already
+             * world-space. This replaces what used to be one bind + push + draw per
+             * chunk, so the geometry pass no longer scales its CPU cost or its
+             * buffer-bind count with the number of visible chunks.
+             */
+            int batchedCount = drawList.batchedSize();
+            if (batchedCount > 0 && arenaVertexBuffer != VK_NULL_HANDLE
+                    && arenaIndexBuffer != VK_NULL_HANDLE) {
+                int draws = Math.min(batchedCount, DeferredFrameResources.MAX_INDIRECT_DRAWS);
+                ByteBuffer indirect = resources.indirectBuffer(frameIndex).mapped();
+                indirect.clear();
+                for (int i = 0; i < draws; i++) {
+                    ArenaMesh m = drawList.batched(i);
+                    indirect.putInt(m.indexCount());    // indexCount
+                    indirect.putInt(1);                 // instanceCount
+                    indirect.putInt(m.firstIndex());    // firstIndex
+                    indirect.putInt(m.vertexOffset());  // vertexOffset
+                    indirect.putInt(0);                 // firstInstance
+                }
+
+                pushModelMatrix(cmd, geometryLayout, IDENTITY, modelScratch);
+                vertexScratch.put(0, arenaVertexBuffer);
+                vkCmdBindVertexBuffers(cmd, 0, vertexScratch, offsetScratch);
+                vkCmdBindIndexBuffer(cmd, arenaIndexBuffer, 0, VK_INDEX_TYPE_UINT32);
+                vkCmdDrawIndexedIndirect(cmd, resources.indirectBuffer(frameIndex).handle(),
+                        0L, draws, DeferredFrameResources.INDIRECT_CMD_SIZE);
+            }
+
+            /*
+             * Remaining per-mesh geometry (e.g. debug wireframes) keeps the direct
+             * path: its meshes own standalone buffers and carry their own model
+             * transform. This loop is small and, since the crash-class fix, uses
+             * only the reusable scratch above, so it stays O(1) in stack memory.
+             */
             for (int i = 0; i < drawList.size(); i++) {
                 DrawList.DrawItem item = drawList.get(i);
-                pushModelMatrix(cmd, stack, pipelines.geometryPipelineLayout(), item.transform());
-                drawMesh(cmd, stack, item.mesh());
+                pushModelMatrix(cmd, geometryLayout, item.transform(), modelScratch);
+                drawMesh(cmd, item.mesh(), vertexScratch, offsetScratch);
             }
 
             vkCmdEndRendering(cmd);
@@ -314,23 +383,32 @@ final class DeferredPasses {
     // ===============================================================
 
     /**
-     * Pushes the per-draw model matrix (64 bytes) into the vertex stage. Material
-     * data is no longer pushed &mdash; it is indexed per vertex from the material
+     * Pushes the per-draw model matrix (64 bytes) into the vertex stage using a
+     * caller-owned scratch buffer reused across the whole draw loop. Material data
+     * is no longer pushed &mdash; it is indexed per vertex from the material
      * storage buffer &mdash; so the model matrix is the entire push range.
+     *
+     * @param scratch a 64-byte buffer reused every draw; overwritten in place.
      */
-    private static void pushModelMatrix(VkCommandBuffer cmd, MemoryStack stack,
-                                        long layout, Matrix4f model) {
-        ByteBuffer data = stack.malloc(64);
-        model.get(0, data);
-        vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, data);
+    private static void pushModelMatrix(VkCommandBuffer cmd, long layout,
+                                        Matrix4f model, ByteBuffer scratch) {
+        model.get(0, scratch);
+        vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, scratch);
     }
 
     /**
-     * Binds a mesh's vertex (and optional index) buffers and issues the draw.
+     * Binds a mesh's vertex (and optional index) buffers and issues the draw,
+     * using caller-owned single-element scratch buffers reused across the draw
+     * loop so no per-draw allocation touches the frame stack.
+     *
+     * @param vertexScratch a one-long buffer for the vertex-buffer handle.
+     * @param offsetScratch a one-long buffer holding a constant zero offset.
      */
-    private static void drawMesh(VkCommandBuffer cmd, MemoryStack stack, GpuMesh mesh) {
+    private static void drawMesh(VkCommandBuffer cmd, GpuMesh mesh,
+                                 LongBuffer vertexScratch, LongBuffer offsetScratch) {
         VulkanMesh vkMesh = (VulkanMesh) mesh;
-        vkCmdBindVertexBuffers(cmd, 0, stack.longs(vkMesh.vertexBuffer()), stack.longs(0L));
+        vertexScratch.put(0, vkMesh.vertexBuffer());
+        vkCmdBindVertexBuffers(cmd, 0, vertexScratch, offsetScratch);
         if (vkMesh.isIndexed()) {
             vkCmdBindIndexBuffer(cmd, vkMesh.indexBuffer(), 0, VK_INDEX_TYPE_UINT32);
             vkCmdDrawIndexed(cmd, vkMesh.indexCount(), 1, 0, 0, 0);

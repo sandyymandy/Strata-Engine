@@ -116,12 +116,14 @@ public final class ClientFrontEnd {
                     if (focusedPlayer == null) return List.of("No player");
                     Vec3d p = focusedPlayer.getPosition();
                     int cx = (int) Math.floor(p.getX()) >> 5;
+                    int cy = (int) Math.floor(p.getY()) >> 5;
                     int cz = (int) Math.floor(p.getZ()) >> 5;
                     return List.of(
                         String.format("XYZ: %.2f  %.2f  %.2f", p.getX(), p.getY(), p.getZ()),
-                        String.format("Chunk: %d, %d   Yaw: %.1f  Pitch: %.1f",
-                                cx, cz, camera.getYaw(), camera.getPitch()),
-                        "Render dist: " + world.getChunkManager().renderDistance() + " chunks"
+                        String.format("Chunk: %d, %d, %d   Yaw: %.1f  Pitch: %.1f",
+                                cx, cy, cz, camera.getYaw(), camera.getPitch()),
+                        "Render dist: " + world.getChunkManager().horizontalRenderDistance()
+                                + "h / " + world.getChunkManager().verticalRenderDistance() + "v chunks"
                     );
                 }, false));
 
@@ -145,15 +147,15 @@ public final class ClientFrontEnd {
                     );
                 }, false));
 
-        debugHud.register(new DebugModule("physics", "Physics",
-                () -> {
-                    var pm = world.getPhysicsManager();
-                    if (pm == null) return List.of("Physics: disabled");
-                    return List.of(
-                        "Bodies: " + pm.getActivePhysicsCount(),
-                        pm.getDebugInfo()
-                    );
-                }, false));
+//        debugHud.register(new DebugModule("physics", "Physics",
+//                () -> {
+//                    var pm = world.getPhysicsManager();
+//                    if (pm == null) return List.of("Physics: disabled");
+//                    return List.of(
+//                        "Bodies: " + pm.getActivePhysicsCount(),
+//                        pm.getDebugInfo()
+//                    );
+//                }, false));
 
         var pm = world.getPhysicsManager();
         if (pm != null) debugRenderer.setPhysicsManager(pm);

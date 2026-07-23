@@ -8,16 +8,16 @@ import engine.strata.core.registries.BlockRegistry;
 import engine.strata.core.world.chunk.Chunk;
 import engine.strata.core.world.chunk.ChunkManager;
 import engine.strata.core.world.chunk.ChunkPos;
-import engine.strata.core.world.chunk.SubChunk;
 import engine.strata.core.world.render.MaterialRegistry;
 import engine.helios.rendering.rendering.mesh.VertexLayout;
 import org.apache.logging.log4j.Logger;
 
 import java.util.Queue;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.PriorityBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 // ===============================================================
 // ChunkMeshBuilder
@@ -29,12 +29,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * <p>Optimizations preserved and adapted from the original StrataEngine mesher:
  * <ul>
- *   <li>Only allocated, non-empty subchunks are visited, and uniform-air
- *       subchunks are skipped wholesale.</li>
+ *   <li>Empty and uniform-air chunks are skipped wholesale before any per-voxel
+ *       work.</li>
  *   <li>A face is emitted only when the neighbouring voxel does not fully occlude
- *       it, including correct look-ups across chunk boundaries via the chunk's
- *       cached neighbour references &mdash; so shared faces between solid blocks
- *       cost nothing.</li>
+ *       it, including correct look-ups across all six chunk boundaries (now
+ *       spanning {@code TOP} and {@code BOTTOM} as well) via the chunk's cached
+ *       neighbour references &mdash; so shared faces between solid blocks cost
+ *       nothing.</li>
  *   <li>Reusable growable scratch arrays are owned by the worker thread rather
  *       than allocated per chunk, and each quad emits four vertices plus six
  *       indices instead of six vertices, cutting vertex count by a third.</li>
@@ -49,7 +50,10 @@ public final class ChunkMeshBuilder implements Runnable {
 
     private static final Logger LOG = CoreLogger.get(ChunkMeshBuilder.class);
 
-    private static final int MAX_PENDING_UPLOADS = 48;
+    // Depth of the finished-mesh buffer the render thread drains. Kept well above
+    // the render thread's per-frame upload budget so the mesh worker is not
+    // constantly stalled waiting for the buffer to clear during heavy streaming.
+    private static final int MAX_PENDING_UPLOADS = 160;
 
     /**
      * UVs for the four corners of a horizontal face, in the corner order used by
@@ -70,7 +74,22 @@ public final class ChunkMeshBuilder implements Runnable {
     private final ChunkManager chunkManager;
     private final MaterialRegistry materials;
 
-    private final Set<ChunkPos> meshingQueue = ConcurrentHashMap.newKeySet();
+    /**
+     * Chunks awaiting meshing, ordered nearest-to-the-player first so the area
+     * around the camera fills in before distant chunks, and so a block edit (which
+     * happens at the player) is meshed almost immediately rather than behind the
+     * bulk-load backlog. {@link #queued} deduplicates: a chunk already queued is
+     * not re-added.
+     */
+    private final PriorityBlockingQueue<MeshTask> taskQueue = new PriorityBlockingQueue<>();
+    private final ConcurrentHashMap<ChunkPos, MeshTask> queued = new ConcurrentHashMap<>();
+    private final AtomicLong meshSeq = new AtomicLong();
+
+    /** Player chunk coordinate, updated each tick; the meshing priority centre. */
+    private volatile int centerX;
+    private volatile int centerY;
+    private volatile int centerZ;
+
     private final Queue<ChunkMeshData> uploadQueue = new ConcurrentLinkedQueue<>();
 
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -78,6 +97,26 @@ public final class ChunkMeshBuilder implements Runnable {
 
     private final FloatArray scratchVerts = new FloatArray(1 << 18);
     private final IntArray scratchIndices = new IntArray(1 << 17);
+
+    /**
+     * When {@code true}, opaque full-cube blocks are greedy-meshed: coplanar,
+     * same-material, same-direction faces are merged into single large rectangles
+     * (with tiled UVs, which the block sampler repeats), cutting vertex counts
+     * dramatically on flat terrain. Non-cube and non-opaque blocks keep the
+     * per-face model path. Set {@code false} to fall back to per-face meshing.
+     */
+    private static final boolean GREEDY_MESHING = true;
+
+    /** Reused {@code 32x32} slice mask for greedy meshing: {@code -1} = no face, else material index. */
+    private final int[] greedyMask = new int[Chunk.SIZE * Chunk.SIZE];
+
+    /**
+     * Cache of per-face material indices for greedy-meshable blocks, keyed by
+     * numeric block id. A value of {@link #NOT_GREEDY} caches a negative result.
+     * Accessed only on the single mesher thread, so no synchronization is needed.
+     */
+    private final java.util.HashMap<Short, int[]> greedyFaceCache = new java.util.HashMap<>();
+    private static final int[] NOT_GREEDY = new int[0];
 
     // ===============================================================
     // Construction & Lifecycle
@@ -124,13 +163,14 @@ public final class ChunkMeshBuilder implements Runnable {
     }
 
     private ChunkPos pollQueue() {
-        var it = meshingQueue.iterator();
-        if (!it.hasNext()) {
+        MeshTask task = taskQueue.poll();
+        if (task == null) {
             return null;
         }
-        ChunkPos pos = it.next();
-        meshingQueue.remove(pos);
-        return pos;
+        // Remove the dedup entry before meshing so a re-request during the mesh
+        // (e.g. a block edit) is not skipped and re-meshes with the new data.
+        queued.remove(task.pos, task);
+        return task.pos;
     }
 
     // ===============================================================
@@ -138,7 +178,7 @@ public final class ChunkMeshBuilder implements Runnable {
     // ===============================================================
 
     private void meshChunk(ChunkPos pos) {
-        Chunk chunk = chunkManager.getChunk(pos.x(), pos.z());
+        Chunk chunk = chunkManager.getChunk(pos.x(), pos.y(), pos.z());
         if (chunk == null || !chunk.isGenerated()) {
             return;
         }
@@ -158,29 +198,236 @@ public final class ChunkMeshBuilder implements Runnable {
 
     private void buildChunkMesh(Chunk chunk) {
         short air = BlockRegistry.AIR.getNumericId();
-        for (Integer subChunkY : chunk.getSubChunkLevels()) {
-            SubChunk subChunk = chunk.getSubChunk(subChunkY);
-            if (subChunk == null || subChunk.isEmpty()) {
-                continue;
-            }
-            if (subChunk.isUniform() && subChunk.getUniformBlockId() == air) {
-                continue;
-            }
+        if (chunk.isEmpty()) {
+            return;
+        }
+        if (chunk.isUniform() && chunk.getUniformBlockId() == air) {
+            return;
+        }
+        if (GREEDY_MESHING) {
+            buildChunkMeshGreedy(chunk, air);
+        } else {
+            buildChunkMeshSimple(chunk, air);
+        }
+    }
 
-            int baseY = subChunkY * SubChunk.SIZE;
-            for (int localY = 0; localY < SubChunk.SIZE; localY++) {
-                int y = baseY + localY;
-                for (int z = 0; z < SubChunk.SIZE; z++) {
-                    for (int x = 0; x < SubChunk.SIZE; x++) {
-                        short blockId = subChunk.getBlock(x, localY, z);
-                        if (blockId == air) {
-                            continue;
-                        }
-                        emitBlock(chunk, x, y, z, BlockRegistry.getByNumericId(blockId));
+    /** Per-face meshing: every visible face of every block emitted individually. */
+    private void buildChunkMeshSimple(Chunk chunk, short air) {
+        for (int y = 0; y < Chunk.SIZE; y++) {
+            for (int z = 0; z < Chunk.SIZE; z++) {
+                for (int x = 0; x < Chunk.SIZE; x++) {
+                    short blockId = chunk.getBlock(x, y, z);
+                    if (blockId == air) {
+                        continue;
                     }
+                    emitBlock(chunk, x, y, z, BlockRegistry.getByNumericId(blockId));
                 }
             }
         }
+    }
+
+    // ===============================================================
+    // Greedy Meshing — opaque full cubes
+    // ===============================================================
+
+    /**
+     * Meshes the chunk in two passes: non-cube / non-opaque blocks keep the
+     * per-face model path, while opaque full cubes have their visible faces
+     * greedy-merged per axis and per side into large rectangles.
+     */
+    private void buildChunkMeshGreedy(Chunk chunk, short air) {
+        for (int y = 0; y < Chunk.SIZE; y++) {
+            for (int z = 0; z < Chunk.SIZE; z++) {
+                for (int x = 0; x < Chunk.SIZE; x++) {
+                    short blockId = chunk.getBlock(x, y, z);
+                    if (blockId == air) {
+                        continue;
+                    }
+                    Block block = BlockRegistry.getByNumericId(blockId);
+                    if (greedyFaceMaterials(block) != null) {
+                        continue; // handled by the greedy pass below
+                    }
+                    emitBlock(chunk, x, y, z, block);
+                }
+            }
+        }
+
+        for (int axis = 0; axis < 3; axis++) {
+            meshGreedyAxis(chunk, air, axis, +1);
+            meshGreedyAxis(chunk, air, axis, -1);
+        }
+    }
+
+    /**
+     * Returns the six per-face material indices for a block if it is an opaque
+     * full cube eligible for greedy meshing, or {@code null} otherwise. Results
+     * are cached per numeric block id.
+     */
+    private int[] greedyFaceMaterials(Block block) {
+        if (!block.isFullBlock()) {
+            return null;
+        }
+        BlockMaterial bm = block.getMaterial();
+        if (bm == null) {
+            return null;
+        }
+        short id = block.getNumericId();
+        int[] cached = greedyFaceCache.get(id);
+        if (cached != null) {
+            return cached == NOT_GREEDY ? null : cached;
+        }
+        int[] mats = new int[6];
+        for (int f = 0; f < 6; f++) {
+            FaceMaterial fm = bm.face(f);
+            if (fm == null) {
+                greedyFaceCache.put(id, NOT_GREEDY);
+                return null;
+            }
+            mats[f] = materials.indexOf(fm);
+        }
+        greedyFaceCache.put(id, mats);
+        return mats;
+    }
+
+    /**
+     * Greedy-meshes every opaque full-cube face perpendicular to {@code axis}
+     * (0=x, 1=y, 2=z) on the given {@code sign} side (+1 = positive face, -1 =
+     * negative). For each slice it fills {@link #greedyMask} with the per-cell face
+     * material (or {@code -1}) and merges same-material runs into rectangles.
+     */
+    private void meshGreedyAxis(Chunk chunk, short air, int axis, int sign) {
+        /*
+         * In-plane axes. For the vertical side faces (x or z normal) the second
+         * in-plane axis is Y, and the texture V is flipped so its top stays up;
+         * the horizontal up/down faces span X and Z with no vertical flip.
+         */
+        int aAxis;
+        int bAxis;
+        boolean flipV;
+        if (axis == 1) {          // Y normal (UP / DOWN)
+            aAxis = 0; bAxis = 2; flipV = false;
+        } else if (axis == 0) {   // X normal (WEST / EAST)
+            aAxis = 2; bAxis = 1; flipV = true;
+        } else {                  // Z normal (NORTH / SOUTH)
+            aAxis = 0; bAxis = 1; flipV = true;
+        }
+        int faceOrdinal = faceOrdinal(axis, sign);
+        int nx = axis == 0 ? sign : 0;
+        int ny = axis == 1 ? sign : 0;
+        int nz = axis == 2 ? sign : 0;
+        int s = Chunk.SIZE;
+
+        for (int layer = 0; layer < s; layer++) {
+            for (int b = 0; b < s; b++) {
+                for (int a = 0; a < s; a++) {
+                    int vx = comp(0, axis, aAxis, bAxis, layer, a, b);
+                    int vy = comp(1, axis, aAxis, bAxis, layer, a, b);
+                    int vz = comp(2, axis, aAxis, bAxis, layer, a, b);
+                    int mat = -1;
+                    short id = chunk.getBlock(vx, vy, vz);
+                    if (id != air) {
+                        int[] fm = greedyFaceMaterials(BlockRegistry.getByNumericId(id));
+                        if (fm != null && isFaceVisible(chunk, vx + nx, vy + ny, vz + nz)) {
+                            mat = fm[faceOrdinal];
+                        }
+                    }
+                    greedyMask[a + b * s] = mat;
+                }
+            }
+            emitGreedySlice(layer, axis, aAxis, bAxis, sign, nx, ny, nz, flipV);
+        }
+    }
+
+    /** Merges same-material runs in {@link #greedyMask} into rectangles and emits each. */
+    private void emitGreedySlice(int layer, int axis, int aAxis, int bAxis,
+                                 int sign, int nx, int ny, int nz, boolean flipV) {
+        int s = Chunk.SIZE;
+        float planePos = sign > 0 ? layer + 1 : layer;
+
+        for (int b0 = 0; b0 < s; b0++) {
+            for (int a0 = 0; a0 < s; a0++) {
+                int mat = greedyMask[a0 + b0 * s];
+                if (mat < 0) {
+                    continue;
+                }
+                // Extend width along a while the material matches.
+                int w = 1;
+                while (a0 + w < s && greedyMask[(a0 + w) + b0 * s] == mat) {
+                    w++;
+                }
+                // Extend height along b while every cell of the row-range matches.
+                int h = 1;
+                boolean grow = true;
+                while (b0 + h < s && grow) {
+                    for (int aa = 0; aa < w; aa++) {
+                        if (greedyMask[(a0 + aa) + (b0 + h) * s] != mat) {
+                            grow = false;
+                            break;
+                        }
+                    }
+                    if (grow) {
+                        h++;
+                    }
+                }
+                // Consume the merged region so it is not emitted again.
+                for (int bb = 0; bb < h; bb++) {
+                    for (int aa = 0; aa < w; aa++) {
+                        greedyMask[(a0 + aa) + (b0 + bb) * s] = -1;
+                    }
+                }
+                emitGreedyQuad(a0, b0, w, h, planePos, axis, aAxis, bAxis, nx, ny, nz, mat, flipV);
+            }
+        }
+    }
+
+    /** Emits one merged {@code w x h} rectangle as two triangles with tiled UVs. */
+    private void emitGreedyQuad(int a0, int b0, int w, int h, float planePos,
+                                int axis, int aAxis, int bAxis,
+                                int nx, int ny, int nz, int matIdx, boolean flipV) {
+        int base = scratchVerts.size() / VertexLayout.FLOATS_PER_VERTEX;
+        int[] ca = {a0, a0 + w, a0 + w, a0};
+        int[] cb = {b0, b0, b0 + h, b0 + h};
+        float[] cu = {0, w, w, 0};
+        // Tiled V; flipped for vertical faces so the texture's top edge stays up.
+        float[] cv = flipV ? new float[]{h, h, 0, 0} : new float[]{0, 0, h, h};
+
+        for (int i = 0; i < 4; i++) {
+            float px = coordF(0, axis, aAxis, bAxis, planePos, ca[i], cb[i]);
+            float py = coordF(1, axis, aAxis, bAxis, planePos, ca[i], cb[i]);
+            float pz = coordF(2, axis, aAxis, bAxis, planePos, ca[i], cb[i]);
+            pushVertex(px, py, pz, nx, ny, nz, cu[i], cv[i], matIdx);
+        }
+        scratchIndices.add(base);
+        scratchIndices.add(base + 1);
+        scratchIndices.add(base + 2);
+        scratchIndices.add(base);
+        scratchIndices.add(base + 2);
+        scratchIndices.add(base + 3);
+    }
+
+    /** Integer world-axis {@code target} coordinate from slice coords (layer,a,b). */
+    private static int comp(int target, int axis, int aAxis, int bAxis, int layer, int a, int b) {
+        if (target == axis) return layer;
+        if (target == aAxis) return a;
+        return b;
+    }
+
+    /** Float world-axis {@code target} coordinate from a merged quad's (planePos,a,b). */
+    private static float coordF(int target, int axis, int aAxis, int bAxis,
+                                float planePos, int a, int b) {
+        if (target == axis) return planePos;
+        if (target == aAxis) return a;
+        return b;
+    }
+
+    /**
+     * Maps an (axis, sign) direction to the {@code Face} enum ordinal used for
+     * per-face material lookup: UP=0, DOWN=1, NORTH=2, SOUTH=3, WEST=4, EAST=5.
+     */
+    private static int faceOrdinal(int axis, int sign) {
+        if (axis == 1) return sign > 0 ? 0 : 1; // UP / DOWN
+        if (axis == 2) return sign > 0 ? 3 : 2; // SOUTH(+z) / NORTH(-z)
+        return sign > 0 ? 5 : 4;                // EAST(+x) / WEST(-x)
     }
 
     // ===============================================================
@@ -353,35 +600,48 @@ public final class ChunkMeshBuilder implements Runnable {
     /**
      * Determines whether a face toward the given neighbour voxel should be
      * emitted: visible if the neighbour is air or a non-full block. Neighbour
-     * look-ups across the chunk's horizontal boundary follow the cached
+     * look-ups across any of the chunk's six boundaries follow the cached
      * neighbour references; a missing neighbour renders the face (chunk edge).
+     *
+     * <p>Only a single coordinate can fall outside the cube for a unit-cube face
+     * offset, so the boundary is resolved on whichever axis is out of range,
+     * including the vertical {@code TOP}/{@code BOTTOM} directions introduced by
+     * the true-3D chunk layout.
      */
     private boolean isFaceVisible(Chunk chunk, int x, int y, int z) {
-        if (x >= 0 && x < SubChunk.SIZE && z >= 0 && z < SubChunk.SIZE) {
+        if (x >= 0 && x < Chunk.SIZE && y >= 0 && y < Chunk.SIZE
+                && z >= 0 && z < Chunk.SIZE) {
             return isTransparent(chunk.getBlock(x, y, z));
         }
 
         Chunk neighbor;
         int lx = x;
+        int ly = y;
         int lz = z;
         if (x < 0) {
             neighbor = chunk.neighbor(Chunk.ChunkDirection.WEST);
-            lx = SubChunk.SIZE - 1;
-        } else if (x >= SubChunk.SIZE) {
+            lx = Chunk.SIZE - 1;
+        } else if (x >= Chunk.SIZE) {
             neighbor = chunk.neighbor(Chunk.ChunkDirection.EAST);
             lx = 0;
         } else if (z < 0) {
             neighbor = chunk.neighbor(Chunk.ChunkDirection.NORTH);
-            lz = SubChunk.SIZE - 1;
-        } else {
+            lz = Chunk.SIZE - 1;
+        } else if (z >= Chunk.SIZE) {
             neighbor = chunk.neighbor(Chunk.ChunkDirection.SOUTH);
             lz = 0;
+        } else if (y < 0) {
+            neighbor = chunk.neighbor(Chunk.ChunkDirection.BOTTOM);
+            ly = Chunk.SIZE - 1;
+        } else {
+            neighbor = chunk.neighbor(Chunk.ChunkDirection.TOP);
+            ly = 0;
         }
 
         if (neighbor == null) {
             return true;
         }
-        return isTransparent(neighbor.getBlock(lx, y, lz));
+        return isTransparent(neighbor.getBlock(lx, ly, lz));
     }
 
     private boolean isTransparent(short blockId) {
@@ -422,10 +682,11 @@ public final class ChunkMeshBuilder implements Runnable {
     }
 
     /**
-     * Pushes one interleaved vertex in {@link VertexLayout} order: position(3),
-     * normal(3), tangent(4), uv(2), colour(4). The material index is encoded as a
-     * float in colour.x (recovered as an int in the vertex shader); the remaining
-     * colour components are unused and left at a neutral tint.
+     * Pushes one interleaved vertex in the compact {@link VertexLayout} order:
+     * position(3), normal(3), uv(2), material(1) &mdash; nine floats. The material
+     * index is stored as a float and recovered as an int in the vertex shader,
+     * which also reconstructs the tangent, so no per-vertex tangent or colour is
+     * emitted.
      */
     private void pushVertex(float x, float y, float z,
                             int nx, int ny, int nz,
@@ -437,18 +698,9 @@ public final class ChunkMeshBuilder implements Runnable {
         scratchVerts.add(nx);
         scratchVerts.add(ny);
         scratchVerts.add(nz);
-        // Tangent: an arbitrary orthogonal direction plus handedness; adequate
-        // until normal-mapped textures need a precise per-face basis.
-        scratchVerts.add(1.0f);
-        scratchVerts.add(0.0f);
-        scratchVerts.add(0.0f);
-        scratchVerts.add(1.0f);
         scratchVerts.add(u);
         scratchVerts.add(v);
         scratchVerts.add((float) materialIndex);
-        scratchVerts.add(0.0f);
-        scratchVerts.add(0.0f);
-        scratchVerts.add(1.0f);
     }
 
     // ===============================================================
@@ -461,11 +713,33 @@ public final class ChunkMeshBuilder implements Runnable {
      * @param pos the chunk position.
      */
     public void requestMesh(ChunkPos pos) {
-        Chunk chunk = chunkManager.getChunk(pos.x(), pos.z());
+        Chunk chunk = chunkManager.getChunk(pos.x(), pos.y(), pos.z());
         if (chunk == null || !chunk.isGenerated()) {
             return;
         }
-        meshingQueue.add(pos);
+        long dx = pos.x() - centerX;
+        long dy = pos.y() - centerY;
+        long dz = pos.z() - centerZ;
+        long priority = dx * dx + dy * dy + dz * dz;
+        MeshTask task = new MeshTask(pos, priority, meshSeq.getAndIncrement());
+        // Deduplicate: only enqueue if the chunk is not already awaiting meshing.
+        if (queued.putIfAbsent(pos, task) == null) {
+            taskQueue.offer(task);
+        }
+    }
+
+    /**
+     * Sets the meshing priority centre (the player's chunk). Chunks nearer this
+     * point are meshed first. Called each tick by the world.
+     *
+     * @param chunkX player chunk X.
+     * @param chunkY player chunk Y.
+     * @param chunkZ player chunk Z.
+     */
+    public void setCenter(int chunkX, int chunkY, int chunkZ) {
+        this.centerX = chunkX;
+        this.centerY = chunkY;
+        this.centerZ = chunkZ;
     }
 
     /** @return the next finished CPU mesh to upload, or {@code null} if none. */
@@ -474,7 +748,7 @@ public final class ChunkMeshBuilder implements Runnable {
     }
 
     public int queueSize() {
-        return meshingQueue.size();
+        return taskQueue.size();
     }
 
     public int uploadQueueSize() {
@@ -484,7 +758,8 @@ public final class ChunkMeshBuilder implements Runnable {
     /** Stops the meshing thread and clears pending work. */
     public void stop() {
         running.set(false);
-        meshingQueue.clear();
+        taskQueue.clear();
+        queued.clear();
         uploadQueue.clear();
         if (thread != null) {
             thread.interrupt();
@@ -493,6 +768,33 @@ public final class ChunkMeshBuilder implements Runnable {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
+        }
+    }
+
+    // ===============================================================
+    // Queue Task
+    // ===============================================================
+
+    /**
+     * A queued mesh request tagged with a distance-based priority (smaller =
+     * nearer the player = meshed sooner). The monotonic {@code seq} breaks ties so
+     * chunks at equal distance keep a stable, request-order relationship.
+     */
+    private static final class MeshTask implements Comparable<MeshTask> {
+        final ChunkPos pos;
+        final long priority;
+        final long seq;
+
+        MeshTask(ChunkPos pos, long priority, long seq) {
+            this.pos = pos;
+            this.priority = priority;
+            this.seq = seq;
+        }
+
+        @Override
+        public int compareTo(MeshTask other) {
+            int c = Long.compare(priority, other.priority);
+            return c != 0 ? c : Long.compare(seq, other.seq);
         }
     }
 

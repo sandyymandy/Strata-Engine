@@ -7,22 +7,30 @@ package engine.helios.rendering.rendering.mesh;
 /**
  * Describes the interleaved per-vertex attribute layout used by Helios meshes.
  *
- * <p>The deferred PBR geometry pass needs enough per-vertex data to populate
- * the G-buffer with correct world-space normals and tangent-space normal
- * mapping. The canonical Helios layout is therefore:
+ * <p>The deferred PBR geometry pass needs enough per-vertex data to populate the
+ * G-buffer with correct world-space normals plus a material index. The compact
+ * Helios layout is:
  *
  * <pre>
  *   location 0 : vec3  position   (12 bytes)
  *   location 1 : vec3  normal     (12 bytes)
- *   location 2 : vec4  tangent    (16 bytes)  // xyz = tangent, w = handedness
- *   location 3 : vec2  uv         ( 8 bytes)
- *   location 4 : vec4  color      (16 bytes)  // vertex tint, defaults to white
+ *   location 2 : vec2  uv         ( 8 bytes)
+ *   location 3 : float material   ( 4 bytes)  // material index, integer-in-float
  * </pre>
  *
- * <p>Total stride is {@value #STRIDE_BYTES} bytes. This layout is fixed rather
- * than dynamically composed: a stable stride lets the geometry pipeline and
- * every addon shader agree on attribute locations without renegotiation, which
- * is what keeps the hot path allocation-free.
+ * <p>Total stride is {@value #STRIDE_BYTES} bytes. This is the Phase 2b compaction
+ * of the original 64-byte layout: the per-vertex tangent (16 bytes) is no longer
+ * stored &mdash; the geometry vertex shader reconstructs a stable tangent from the
+ * normal, which is exactly as correct as the old constant placeholder tangent for
+ * axis-aligned voxel faces &mdash; and the 16-byte vertex colour is reduced to the
+ * single material-index float it actually carried. The remaining attributes are
+ * unchanged, so the format stays all-float and the vertex-to-fragment interface is
+ * untouched; only the vertex input side shrinks, cutting chunk geometry memory by
+ * {@code 64/36} (about 1.8x) so far more of the world fits in the geometry arena.
+ *
+ * <p>The layout is fixed rather than dynamically composed: a stable stride lets the
+ * geometry pipeline and every addon shader agree on attribute locations without
+ * renegotiation, which is what keeps the hot path allocation-free.
  */
 public final class VertexLayout {
 
@@ -35,17 +43,14 @@ public final class VertexLayout {
     /** Attribute location for {@code vec3} normal. */
     public static final int LOC_NORMAL = 1;
 
-    /** Attribute location for {@code vec4} tangent (w = handedness sign). */
-    public static final int LOC_TANGENT = 2;
-
     /** Attribute location for {@code vec2} texture coordinate. */
-    public static final int LOC_UV = 3;
+    public static final int LOC_UV = 2;
 
-    /** Attribute location for {@code vec4} vertex color/tint. */
-    public static final int LOC_COLOR = 4;
+    /** Attribute location for the {@code float} material index. */
+    public static final int LOC_MATERIAL = 3;
 
-    /** Number of {@code float} components per vertex (3+3+4+2+4). */
-    public static final int FLOATS_PER_VERTEX = 16;
+    /** Number of {@code float} components per vertex (3+3+2+1). */
+    public static final int FLOATS_PER_VERTEX = 9;
 
     /** Byte stride between consecutive vertices. */
     public static final int STRIDE_BYTES = FLOATS_PER_VERTEX * Float.BYTES;
@@ -60,12 +65,9 @@ public final class VertexLayout {
     /** Byte offset of the normal attribute within a vertex. */
     public static final int OFFSET_NORMAL = 3 * Float.BYTES;
 
-    /** Byte offset of the tangent attribute within a vertex. */
-    public static final int OFFSET_TANGENT = 6 * Float.BYTES;
-
     /** Byte offset of the uv attribute within a vertex. */
-    public static final int OFFSET_UV = 10 * Float.BYTES;
+    public static final int OFFSET_UV = 6 * Float.BYTES;
 
-    /** Byte offset of the color attribute within a vertex. */
-    public static final int OFFSET_COLOR = 12 * Float.BYTES;
+    /** Byte offset of the material-index attribute within a vertex. */
+    public static final int OFFSET_MATERIAL = 8 * Float.BYTES;
 }

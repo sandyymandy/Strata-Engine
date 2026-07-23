@@ -68,6 +68,15 @@ final class VulkanDevice {
 
             VkPhysicalDeviceFeatures features = VkPhysicalDeviceFeatures.calloc(stack);
             features.samplerAnisotropy(true);
+            /*
+             * The chunk renderer draws the whole visible set with a single
+             * vkCmdDrawIndexedIndirect over a per-frame command buffer, which
+             * requires the multiDrawIndirect feature when the draw count exceeds
+             * one. It is a universally supported core feature on desktop GPUs;
+             * enabling it here (and failing fast at device creation if absent) is
+             * consistent with how the other required features are enabled.
+             */
+            features.multiDrawIndirect(true);
 
             /*
              * The deferred renderer records with vkCmdBeginRendering/EndRendering

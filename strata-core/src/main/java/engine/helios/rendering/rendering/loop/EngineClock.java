@@ -1,5 +1,7 @@
 package engine.helios.rendering.rendering.loop;
 
+import engine.helios.physics.core.PhysicsConfig;
+
 // ===============================================================
 // EngineClock
 // ===============================================================
@@ -25,7 +27,12 @@ package engine.helios.rendering.rendering.loop;
  */
 public final class EngineClock {
 
-    private final float ticksPerSecond = 40F;
+    /**
+     * Fixed logic tick rate. Sourced from {@link PhysicsConfig#TICKS_PER_SECOND}
+     * so the loop and the physics timestep ({@link PhysicsConfig#FIXED_DT})
+     * always agree — changing the rate in one place moves both.
+     */
+    private final float ticksPerSecond = PhysicsConfig.TICKS_PER_SECOND;
     private final double secondsPerTick;
     private final double maxFrameSeconds;
 

@@ -70,6 +70,27 @@ public interface RenderBackend {
     GpuMesh uploadMesh(MeshData data);
 
     /**
+     * Uploads indexed chunk geometry into the shared geometry arena, returning an
+     * {@link engine.helios.rendering.rendering.mesh.ArenaMesh} handle drawn through
+     * the batched indirect path rather than a standalone mesh. Vertices are
+     * expected to already be in world space.
+     *
+     * @param data the indexed, world-space chunk mesh.
+     * @return an arena handle, or {@code null} if the arena is full.
+     */
+    engine.helios.rendering.rendering.mesh.ArenaMesh uploadChunkGeometry(MeshData data);
+
+    /** @return a one-line diagnostic snapshot of the chunk geometry arena's occupancy. */
+    String chunkArenaStats();
+
+    /**
+     * Submits and waits on all chunk geometry uploads accumulated since the last
+     * call, with a single fence. Call once per frame after queuing uploads and
+     * before the frame records its draws.
+     */
+    void flushChunkUploads();
+
+    /**
      * Compiles and links every pipeline program named by a shader pack, streaming
      * each stage's SPIR-V from the addon virtual filesystem. Replaces the active
      * pack; previously built programs for the old pack are scheduled for disposal

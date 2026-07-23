@@ -135,6 +135,12 @@ public final class Keybinds {
             GLFW.GLFW_KEY_B
     );
 
+    /** Grab or release the physics object in front of the player (Bethesda-style). */
+    public static final Keybind GRAB = new Keybind(
+            Identifier.ofEngine("grab"),
+            GLFW.GLFW_KEY_F
+    );
+
     // ── Debug HUD ─────────────────────────────────────────────────────────────
 
     /** Toggles the entire debug HUD on/off. */

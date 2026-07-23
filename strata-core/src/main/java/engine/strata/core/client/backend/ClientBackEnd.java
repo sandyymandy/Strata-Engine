@@ -27,7 +27,7 @@ public final class ClientBackEnd {
 
     private static final Logger LOG = CoreLogger.get(ClientBackEnd.class);
 
-    private static final int RENDER_DISTANCE = 8;
+    private static final int RENDER_DISTANCE = 16;
     private static final double SPAWN_HEIGHT = 96.0;
 
     private final InputSystem input;
@@ -61,7 +61,8 @@ public final class ClientBackEnd {
      */
     public void start() {
         world.start(RENDER_DISTANCE);
-        world.preloadChunks(player.getPosition().getX(), player.getPosition().getZ());
+        world.preloadChunks(player.getPosition().getX(), player.getPosition().getY(),
+                player.getPosition().getZ());
         input.setCursorCaptured(true);
     }
 

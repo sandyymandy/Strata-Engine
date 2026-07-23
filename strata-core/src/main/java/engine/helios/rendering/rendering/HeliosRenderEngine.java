@@ -139,6 +139,35 @@ public final class HeliosRenderEngine {
     }
 
     /**
+     * Uploads indexed, world-space chunk geometry into the shared geometry arena.
+     * The returned handle draws through the batched indirect path so the whole
+     * visible chunk set renders with a single draw call.
+     *
+     * @param data the indexed, world-space chunk mesh.
+     * @return an arena mesh handle, or {@code null} if the arena is full.
+     */
+    public engine.helios.rendering.rendering.mesh.ArenaMesh uploadChunkGeometry(MeshData data) {
+        ensureLive();
+        return backend.uploadChunkGeometry(data);
+    }
+
+    /** @return a one-line diagnostic snapshot of the chunk geometry arena's occupancy. */
+    public String chunkArenaStats() {
+        ensureLive();
+        return backend.chunkArenaStats();
+    }
+
+    /**
+     * Submits and waits on all chunk geometry uploads accumulated since the last
+     * call, with a single fence. Call once per frame after queuing uploads and
+     * before rendering the frame.
+     */
+    public void flushChunkUploads() {
+        ensureLive();
+        backend.flushChunkUploads();
+    }
+
+    /**
      * Activates a PBR shader pack, streaming and validating every stage it names.
      *
      * <p>Because packs are resolved through the addon resource manager, calling

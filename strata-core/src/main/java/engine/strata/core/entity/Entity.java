@@ -510,6 +510,35 @@ public abstract class Entity extends RigidBody {
         return headYaw;
     }
 
+    /**
+     * Returns the full 3-D look direction as a unit-length double array
+     * {@code [x, y, z]}, incorporating both head yaw and head pitch.
+     *
+     * <p>Uses the same convention as {@link engine.strata.core.util.math.BlockRaycast}:
+     * <pre>
+     *   x = sin(yaw)  * cos(pitch)
+     *   y = -sin(pitch)
+     *   z = -cos(yaw) * cos(pitch)
+     * </pre>
+     *
+     * @return normalised look direction (always length 1).
+     */
+    public double[] getLookDirection3D() {
+        double yawRad   = Math.toRadians(headYaw);
+        double pitchRad = Math.toRadians(headPitch);
+        double cosPitch = Math.cos(pitchRad);
+        return new double[]{
+             Math.sin(yawRad)  * cosPitch,
+            -Math.sin(pitchRad),
+            -Math.cos(yawRad)  * cosPitch
+        };
+    }
+
+    /** @return world-space eye position (feet + eye height). */
+    public Vec3d getEyePosition() {
+        return getPosition().add(0.0, eyeHeight, 0.0);
+    }
+
     public float getHeadPitch() {
         return headPitch;
     }
