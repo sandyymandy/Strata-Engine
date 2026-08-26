@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Versioning — Strata Engine</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="shell">
+
+<nav class="side">
+    <a class="home" href="../index.html">Strata Engine</a>
+    <span class="tag">Engine documentation</span>
+    <div class="cols">
+        <h4>Start here</h4>
+        <a href="../index.html">Overview</a>
+        <a href="addons.html">API &amp; addons</a>
+
+        <h4>Systems</h4>
+        <a href="rendering.html">Helios renderer</a>
+        <a href="world.html">World &amp; blocks</a>
+        <a href="physics.html">Physics</a>
+        <a href="entities.html">Entities &amp; animation</a>
+        <a href="networking.html">Networking</a>
+        <a href="data.html">Data-driven content</a>
+        <a class="here" href="versioning.html">Versioning</a>
+        <a href="toolkit.html">Blockbench toolkit</a>
+    </div>
+</nav>
+
+<main>
+
+<h1>Versioning</h1>
+<p class="path">engine.strata.api.version &middot; common.world.storage.SaveVersion &middot; common.asset.AssetVersion</p>
+<p class="lede">Five things version independently. Conflating any two of them causes a
+specific, predictable failure, so the type system keeps them apart.</p>
+
+<h2>The five</h2>
+
+<table>
+<tr><th>What</th><th>Type</th><th>Shape</th><th>Why separate</th></tr>
+<tr>
+    <td>Engine build</td><td><code>Version</code></td><td><code>0.1.0-alpha</code></td>
+    <td>What an addon's <code>depends</code> resolves against. Never gates a <em>data</em>
+        read &mdash; that would break every world on every release.</td>
+</tr>
+<tr>
+    <td>Addon API</td><td><code>Version</code> + <code>VersionRange</code></td><td><code>^1.2.0</code></td>
+    <td>What an addon declares it was built against.</td>
+</tr>
+<tr>
+    <td>Save formats</td><td><code>FormatVersion</code>, <code>SAVE</code></td><td>a counter</td>
+    <td>A save format changed or it did not. It has no minor or patch release.</td>
+</tr>
+<tr>
+    <td>Asset formats</td><td><code>FormatVersion</code>, <code>ASSET</code></td><td>a counter</td>
+    <td>Travels with the game archive, not with the save.</td>
+</tr>
+<tr>
+    <td>Codec shapes</td><td><code>DataCodec.version()</code></td><td>a counter</td>
+    <td>Per stored game type, inside its container. Never for a packet &mdash; see below.</td>
+</tr>
+</table>
+
+<h2>The engine's own version</h2>
+
+<p>Declared once, by <code>version</code> in the root <code>build.gradle</code>. The build
+generates <code>BuildInfo</code> from it, filters it into <code>strata-core</code>'s
+<code>strata.plugin.json</code>, and stamps both jar manifests, so a bump is one edit.</p>
+
+<div class="note">
+<p><b>This applies to the engine alone.</b> An addon declares its own version in its own
+<code>strata.plugin.json</code>, and nothing generates that.</p>
+</div>
+
+<p>The distinction matters because the copies are not interchangeable: a dependency range
+is resolved against the version in the <em>descriptor</em>, never against
+<code>BuildInfo</code>. When the two disagreed, an addon's <code>depends</code> was being
+checked against a version the engine does not build.</p>
+
+<h2>Versions</h2>
+
+<p><code>Version</code> is semantic-versioning-shaped with two suffixes, only one of
+which affects ordering.</p>
+
+<pre><code>1.2.2-alpha  &lt;  1.2.2-alpha.2  &lt;  1.2.2-alpha.10
+             &lt;  1.2.2-beta.3   &lt;  1.2.2-rc.4     &lt;  1.2.2
+
+1.4.0+a1b2c3d  ==  1.4.0        // build metadata is discarded before comparing</code></pre>
+
+<p>Stages are <em>ranked</em> (alpha 0, beta 1, rc 2) rather than compared as text, and
+the iteration is parsed numerically — text comparison sorts <code>alpha.10</code> below
+<code>alpha.2</code> every time. Parsing is lenient (<code>beta.2</code>,
+<code>beta2</code>, <code>BETA-2</code> are the same) because a version string arrives
+from a manifest somebody typed; <code>canonical()</code> is strict on output.</p>
+
+<div class="caution">
+<p><b>A pre-release sorts before its release.</b> The engine builds as
+<code>0.1.0-alpha</code>, so it does <em>not</em> satisfy <code>&gt;=0.1.0</code>. An
+addon targeting a pre-release engine must say <code>&gt;=0.1.0-alpha</code> or
+<code>*</code>.</p>
+</div>
+
+<h2>Format versions</h2>
+
+<p>Formats are counters, not versions. A format revision answers one question — can
+this build read it — so it is one number. Giving <code>world.strdat</code> a
+three-component version would invite somebody to compare it against the engine's.</p>
+
+<pre><code>public static final FormatVersion WORLD = FormatVersion.register(
+        Identifier.ofEngine("world"), "world.strdat",
+        2,   // current: what this build writes
+        1);  // oldest readable: what it can still upgrade from</code></pre>
+
+<h3>Compatibility is five outcomes, not a boolean</h3>
+
+<table>
+<tr><th>Verdict</th><th>Meaning</th><th>Readable</th></tr>
+<tr><td><code>CURRENT</code></td><td>Exactly what this build writes.</td><td>yes</td></tr>
+<tr><td><code>UPGRADABLE</code></td><td>Older, within range.</td><td>yes</td></tr>
+<tr><td><code>TOO_NEW</code></td><td>Written by a newer build.</td><td>no</td></tr>
+<tr><td><code>TOO_OLD</code></td><td>Older than this build can read.</td><td>no</td></tr>
+<tr><td><code>UNKNOWN</code></td><td>A format this build never registered — usually an addon that is not installed.</td><td>no</td></tr>
+</table>
+
+<p>The four failures need genuinely different responses: update the engine; open it
+with an older engine and save it forward; install the missing addon. A build that can
+only say "cannot read this" tells a player nothing.</p>
+
+<h2>Scope: saves versus assets</h2>
+
+<p>Both kinds answer the same question and share every comparison. What differs is who
+owns the file, and therefore what a mismatch <em>means</em>.</p>
+
+<table>
+<tr><th></th><th><code>SAVE</code></th><th><code>ASSET</code></th></tr>
+<tr><td>Lives in</td><td>the world save</td><td><code>game.zip</code></td></tr>
+<tr><td>Written by the engine</td><td>yes</td><td>never — only read</td></tr>
+<tr><td>In the version manifest</td><td>yes</td><td><b>no</b></td></tr>
+<tr><td>A bad version means</td><td>refuse to open the world</td><td>skip one asset and log it</td></tr>
+<tr><td>Remedy offered</td><td>"open it with an older engine and save it forward"</td><td>"re-export it from a current exporter"</td></tr>
+</table>
+
+<div class="caution">
+<p><b>This is the load-bearing distinction.</b> <code>VersionManifest.current()</code>
+enumerates every registered <code>SAVE</code> format into <code>world.strdat</code>, and
+a manifest entry outside range refuses to open the world. If asset formats went in
+there, a build that could not read <code>.strentity&nbsp;v510</code> would refuse to
+open a world <em>because of a file that is not in it</em>.</p>
+</div>
+
+<p>The four-argument <code>register</code> means <code>SAVE</code>, so nothing that
+existed changed meaning. Redefining an identifier with a different scope is refused
+alongside redefining its versions — the same id meaning different things in different
+places would land in or out of the manifest depending on class-loading order.</p>
+
+<h2>Using it in a reader</h2>
+
+<p>Readers <b>compose</b> the message rather than taking it whole, so each keeps its own
+exception type and its own habit of naming the file.</p>
+
+<pre><code>int version = in.u16("version");
+Compatibility verdict = AssetVersion.ENTITY_ANIMATION.check(version);
+if (!verdict.isReadable()) {
+    throw in.fail(AssetVersion.ENTITY_ANIMATION.explain(version, verdict));
+}
+
+// → "player.stranim" is version 6, written by a newer build; this one writes 1.
+//   Update the engine, or re-export the asset from a matching exporter.</code></pre>
+
+<p><code>require(found)</code> is the shorter form for callers happy with an
+<code>IllegalArgumentException</code> and the standard prefix — that is what the save
+formats use.</p>
+
+<h2>What is declared today</h2>
+
+<h3>Save formats — <code>SaveVersion</code></h3>
+
+<table>
+<tr><th>Format</th><th>File</th><th>Writes</th><th>Reads from</th></tr>
+<tr><td><code>WORLD</code></td><td><code>world.strdat</code></td><td>2</td><td>1</td></tr>
+<tr><td><code>REGION</code></td><td><code>.strregion</code></td><td>1</td><td>1</td></tr>
+<tr><td><code>CHUNK</code></td><td>chunk payload</td><td>1</td><td>1</td></tr>
+</table>
+
+<h3>Asset formats — <code>AssetVersion</code></h3>
+
+<table>
+<tr><th>Format</th><th>File</th><th>Writes</th><th>Reads from</th></tr>
+<tr><td><code>ENTITY_MODEL</code></td><td><code>.strentity</code></td><td>510</td><td>200</td></tr>
+<tr><td><code>ENTITY_SKIN</code></td><td><code>.strskin</code></td><td>3</td><td>1</td></tr>
+<tr><td><code>ENTITY_ANIMATION</code></td><td><code>.stranim</code></td><td>1</td><td>1</td></tr>
+<tr><td><code>ANIMATION_GRAPH</code></td><td><code>.stranimgraph</code></td><td>1</td><td>1</td></tr>
+<tr><td><code>PROP_MODEL</code></td><td><code>.strprop</code></td><td>2</td><td>1</td></tr>
+<tr><td><code>BLOCK_MATERIAL</code></td><td><code>.strmat</code></td><td>1</td><td>1</td></tr>
+</table>
+
+<div class="note">
+<p><b>A missing version field means "current".</b> <code>.strmat</code>,
+<code>.strskin</code> and <code>.strprop</code> all predate their own version fields, so a
+file without one is read rather than refused &mdash; refusing it would refuse files the
+build understands perfectly. A file declaring a version this build cannot read is skipped
+and named in the log.</p>
+</div>
+
+<h2>The manifest</h2>
+
+<p>Each stored structure carries its own revision, which is enough to <em>read</em> it
+but not to reason about a save. Discovering mid-stream that a chunk payload is from a
+newer build is far too late — the world is open and the player is in it.</p>
+
+<p><code>VersionManifest</code> records every save format's revision in
+<code>world.strdat</code>, so a whole save can be judged before a single region file is
+touched, and <b>every</b> problem reported rather than the first. It is also what lets a
+world-select screen mark a world as needing an upgrade without opening it.</p>
+
+<pre><code>VersionReport report = VersionManifest.readFrom(data).inspect();
+if (!report.isReadable())  { /* refuse, and report.describe() says why */ }
+if (report.needsUpgrade()) { /* migrations will run */ }</code></pre>
+
+<h2>Migrations</h2>
+
+<p><code>DataMigrations</code> registers one step per revision, applied in order. A
+decoder that branched on the stored version at every field works for one revision and
+collapses at three.</p>
+
+<pre><code>DataMigrations.register(COSMETICS, 1, data -&gt; {
+    // ... read the old shape, write the new one ...
+    data.remove("cosmetics");
+    return data.putCompound("cosmetics_by_slot", bySlot);   // mutate and return
+});</code></pre>
+
+<div class="caution">
+<p><b>A step must mutate and return, never rebuild.</b> Constructing a fresh container
+and copying across the fields it knows about silently discards everything else —
+including data belonging to addons that are not installed right now. A test pins this
+so the contract is not just documentation.</p>
+</div>
+
+<p>Gaps in a chain are findable at startup via <code>missingSteps</code>, not when a
+save needs them.</p>
+
+<h2>Adding a format</h2>
+
+<ol>
+    <li>Declare it in <code>SaveVersion</code> or <code>AssetVersion</code>, with the
+        <code>ASSET</code> scope if it lives in the game archive.</li>
+    <li>Document what each revision changed, in the constant's Javadoc. That list is
+        the only record of what a number means.</li>
+    <li>Check it where you read it — <code>check</code> + <code>explain</code>, or
+        <code>require</code>.</li>
+    <li>For a save format, write a migration step for the revision you bumped from.</li>
+    <li>If an exporter also writes the number, pin the two together with a test.</li>
+</ol>
+
+<h2>Codec shapes</h2>
+
+<p>A codec version belongs to a shape that is <em>stored</em>. <code>ChunkBlockData</code>
+and <code>BlockDataChannel</code> declare one; the packet codecs deliberately do not.</p>
+
+<pre><code>public static final DataCodec&lt;BlockDataChannel&gt; CODEC = DataCodec.of(
+        SHAPE_VERSION,          // stamped into every container it writes
+        BlockDataChannel::write,
+        BlockDataChannel::read);</code></pre>
+
+<div class="caution">
+<p><b>Stamp at version 1, while nothing reads it.</b> A decoder that ignored the stamp
+cannot be taught to respect it once the data is already written &mdash; so the hook has to
+go in before the shape changes, not when it does.</p>
+<p>And a migration must read <code>0</code> as "written before the stamp existed". Data
+saved earlier carries no key, so <code>codecVersion()</code> answers zero for it.</p>
+</div>
+
+<p>A codec that walks <code>keys()</code> must skip
+<code>DataContainer.isReserved(key)</code>. Most containers have fixed field names and
+never notice; one whose keys are open-ended &mdash; a map keyed by <code>Identifier</code>
+&mdash; meets the version stamp head-on and would try to read it as an entry.</p>
+
+<h2>Deliberately outside the system</h2>
+
+<table>
+<tr><th>Thing</th><th>Why</th></tr>
+<tr>
+    <td><code>Packets.PROTOCOL_VERSION</code></td>
+    <td>A protocol is negotiated between two live builds and has
+        <code>PacketRegistry.fingerprint()</code> beside it answering a question no
+        counter can. Nothing about it is read back off a disk.</td>
+</tr>
+<tr>
+    <td>Packet codecs</td>
+    <td>They leave <code>DataCodec.version()</code> at zero on purpose. The handshake has
+        already settled what both ends speak, so stamping every frame would spend bytes
+        answering it twice.</td>
+</tr>
+</table>
+
+<footer>
+Full rationale, including the worked migration example, is in
+<code>AI info/StrataEngine_Roadmap.md</code> sections 8 and 9.
+</footer>
+
+</main>
+</div>
+</body>
+</html>

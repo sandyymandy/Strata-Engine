@@ -5,9 +5,9 @@
 // ===============================================================
 // Reads the G-buffer, reconstructs world position from depth, and evaluates
 // a Cook-Torrance metallic-roughness PBR BRDF for the directional sun plus a
-// hemisphere ambient term. Sky pixels (depth == 1.0) render a procedural
-// sky gradient with a sun disc. Output is linear HDR consumed by the present/
-// tonemap pass.
+// hemisphere ambient term. Sky pixels (reverse-Z far depth == 0.0) render a
+// procedural sky gradient with a sun disc. Output is linear HDR consumed by the
+// present/tonemap pass.
 
 layout(location = 0) in vec2 inUv;
 
@@ -107,8 +107,9 @@ vec3 skyColor(vec2 uv) {
 void main() {
     float depth = texture(gDepth, inUv).r;
 
-    // Sky pixel — draw procedural sky and skip G-buffer read.
-    if (depth >= 1.0) {
+    // Sky pixel — no geometry wrote here, so depth holds the reverse-Z far
+    // clear value of 0. Draw the procedural sky and skip the G-buffer read.
+    if (depth <= 0.0) {
         outColor = vec4(skyColor(inUv), 1.0);
         return;
     }

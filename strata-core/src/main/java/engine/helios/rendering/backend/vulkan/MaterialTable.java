@@ -66,7 +66,7 @@ final class MaterialTable {
         allocateDescriptorSet();
         writeDescriptor();
 
-        LOG.status("Init", "Material table ready ({} max materials)", MAX_MATERIALS);
+        LOG.info("Material table ready ({} max materials)", MAX_MATERIALS);
     }
 
     // ===============================================================
@@ -158,7 +158,7 @@ final class MaterialTable {
     void upload(ByteBuffer packed, int count) {
         if (count > MAX_MATERIALS) {
             throw new RenderInitException(
-                    "[Materials] - Error - " + count + " materials exceeds the "
+                    count + " materials exceeds the "
                             + MAX_MATERIALS + " table capacity");
         }
         ByteBuffer mapped = buffer.mapped();
@@ -168,7 +168,7 @@ final class MaterialTable {
             mapped.put(i, packed.get(packed.position() + i));
         }
         this.materialCount = count;
-        LOG.status("Upload", "Uploaded {} material records", count);
+        LOG.info("Uploaded {} material records", count);
     }
 
     // ===============================================================
@@ -191,6 +191,6 @@ final class MaterialTable {
         vkDestroyDescriptorPool(device.logical(), descriptorPool, null);
         vkDestroyDescriptorSetLayout(device.logical(), descriptorSetLayout, null);
         buffer.destroy();
-        LOG.status("Shutdown", "Material table destroyed");
+        LOG.info("Material table destroyed");
     }
 }

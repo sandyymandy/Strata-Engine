@@ -19,13 +19,17 @@ import org.joml.Vector4f;
  *
  * <p>Texture identifiers follow the standard addon asset convention and resolve
  * to {@code assets/<namespace>/<path>}. Any {@code null} texture slot falls back
- * to a Helios-provided default (flat white albedo, flat normal, unit AO, etc.),
- * with the corresponding scalar factor still applied.
+ * to a Helios-provided default (flat white albedo, flat normal, no displacement,
+ * etc.), with the corresponding scalar factor still applied.
+ *
+ * <p>Materials carry a surface height map rather than authored ambient occlusion,
+ * matching the block material path: occlusion is to be derived from geometry
+ * instead of shipped per texture. Nothing samples the height map yet.
  *
  * @param albedo             base-color texture, or {@code null} for a flat factor.
  * @param normal             tangent-space normal map, or {@code null} for a flat normal.
  * @param metallicRoughness  packed metallic (B) / roughness (G) texture, or {@code null}.
- * @param ambientOcclusion   AO texture, or {@code null} for unit occlusion.
+ * @param height             surface height/displacement map, or {@code null} for none.
  * @param emissive           emissive texture, or {@code null} for no emission.
  * @param albedoFactor       multiplied into albedo (RGBA), default opaque white.
  * @param metallicFactor     scalar multiplied into sampled metallic, in {@code [0,1]}.
@@ -37,7 +41,7 @@ public record PbrMaterial(
         Identifier albedo,
         Identifier normal,
         Identifier metallicRoughness,
-        Identifier ambientOcclusion,
+        Identifier height,
         Identifier emissive,
         Vector4f albedoFactor,
         float metallicFactor,

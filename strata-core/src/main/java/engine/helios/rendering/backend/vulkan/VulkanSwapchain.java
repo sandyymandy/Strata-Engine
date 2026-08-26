@@ -51,16 +51,17 @@ final class VulkanSwapchain {
     VulkanSwapchain(VulkanDevice device,
                     VulkanInstance instance,
                     RenderSurface surface,
-                    RenderEngineConfig config) {
+                    RenderEngineConfig config,
+                    boolean vsync) {
         this.device = device;
-        create(instance, surface, config);
+        create(instance, surface, vsync);
     }
 
     // ===============================================================
     // Creation
     // ===============================================================
 
-    private void create(VulkanInstance instance, RenderSurface surface, RenderEngineConfig config) {
+    private void create(VulkanInstance instance, RenderSurface surface, boolean vsync) {
         try (MemoryStack stack = stackPush()) {
             long surf = instance.surface();
 
@@ -69,7 +70,7 @@ final class VulkanSwapchain {
                     "Querying surface capabilities");
 
             int format = chooseFormat(surface, surf, stack);
-            int presentMode = choosePresentMode(config, surf, stack);
+            int presentMode = choosePresentMode(vsync, surf, stack);
             chooseExtent(caps, surface);
 
             int minImages = caps.minImageCount() + 1;
@@ -111,7 +112,7 @@ final class VulkanSwapchain {
                 imageViews[i] = createView(images[i], format, stack);
             }
 
-            LOG.status("Init", "Swapchain created: {} images at {}x{}",
+            LOG.info("Swapchain created: {} images at {}x{}",
                     images.length, width, height);
         }
     }
@@ -152,20 +153,44 @@ final class VulkanSwapchain {
         return formats.get(0).format();
     }
 
-    private int choosePresentMode(RenderEngineConfig config, long surf, MemoryStack stack) {
-        if (config.vsync()) {
+    private int choosePresentMode(boolean vsync, long surf, MemoryStack stack) {
+        if (vsync) {
             /* FIFO is always available and is the v-synced mode. */
+            LOG.info("Present mode FIFO (V-Sync)");
             return VK_PRESENT_MODE_FIFO_KHR;
         }
         IntBuffer count = stack.mallocInt(1);
         vkGetPhysicalDeviceSurfacePresentModesKHR(device.physical(), surf, count, null);
         IntBuffer modes = stack.mallocInt(count.get(0));
         vkGetPhysicalDeviceSurfacePresentModesKHR(device.physical(), surf, count, modes);
+
+        boolean hasMailbox = false;
+        boolean hasImmediate = false;
         for (int i = 0; i < modes.capacity(); i++) {
-            if (modes.get(i) == VK_PRESENT_MODE_MAILBOX_KHR) {
-                return VK_PRESENT_MODE_MAILBOX_KHR;
+            int m = modes.get(i);
+            if (m == VK_PRESENT_MODE_MAILBOX_KHR) {
+                hasMailbox = true;
+            } else if (m == VK_PRESENT_MODE_IMMEDIATE_KHR) {
+                hasImmediate = true;
             }
         }
+
+        /*
+         * For a non-V-Synced mode prefer MAILBOX (low latency, no tearing). When it
+         * is unavailable - common in windowed mode - fall back to IMMEDIATE, which
+         * genuinely uncaps the frame rate (with tearing) rather than to FIFO, which
+         * would silently pin the loop back to the display refresh and defeat the
+         * "uncapped" / preset-cap modes.
+         */
+        if (hasMailbox) {
+            LOG.info("Present mode MAILBOX (no V-Sync)");
+            return VK_PRESENT_MODE_MAILBOX_KHR;
+        }
+        if (hasImmediate) {
+            LOG.info("Present mode IMMEDIATE (no V-Sync, may tear)");
+            return VK_PRESENT_MODE_IMMEDIATE_KHR;
+        }
+        LOG.warn("Neither MAILBOX nor IMMEDIATE available; falling back to FIFO (V-Sync)");
         return VK_PRESENT_MODE_FIFO_KHR;
     }
 
@@ -233,6 +258,6 @@ final class VulkanSwapchain {
             vkDestroyImageView(device.logical(), view, null);
         }
         vkDestroySwapchainKHR(device.logical(), swapchain, null);
-        LOG.status("Shutdown", "Swapchain destroyed");
+        LOG.info("Swapchain destroyed");
     }
 }

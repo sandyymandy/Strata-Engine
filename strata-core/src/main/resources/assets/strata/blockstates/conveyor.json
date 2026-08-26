@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "strata:slab" },
+    "facing=east": { "model": "strata:slab", "y": 90 },
+    "facing=south": { "model": "strata:slab", "y": 180 },
+    "facing=west": { "model": "strata:slab", "y": 270 }
+  }
+}

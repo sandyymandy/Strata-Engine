@@ -1,9 +1,9 @@
 {
   "materials": {
     "all": {
-      "albedo":    "strata:textures/blocks/stone_brick",
+      "albedo": "strata:textures/blocks/stone_brick/all",
       "roughness": 0.82,
-      "metallic":  0.0
+      "metallic": 0.0
     }
   }
 }

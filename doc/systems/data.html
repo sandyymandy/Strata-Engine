@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data-driven content — Strata Engine</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="shell">
+
+<nav class="side">
+    <a class="home" href="../index.html">Strata Engine</a>
+    <span class="tag">Engine documentation</span>
+    <div class="cols">
+        <h4>Start here</h4>
+        <a href="../index.html">Overview</a>
+        <a href="addons.html">API &amp; addons</a>
+
+        <h4>Systems</h4>
+        <a href="rendering.html">Helios renderer</a>
+        <a href="world.html">World &amp; blocks</a>
+        <a href="physics.html">Physics</a>
+        <a href="entities.html">Entities &amp; animation</a>
+        <a href="networking.html">Networking</a>
+        <a class="here" href="data.html">Data-driven content</a>
+        <a href="versioning.html">Versioning</a>
+        <a href="toolkit.html">Blockbench toolkit</a>
+    </div>
+</nav>
+
+<main>
+
+<h1>Data-driven content</h1>
+<p class="path">engine.strata.api.data &middot; engine.strata.api.data.schema &middot; engine.strata.api.content</p>
+<p class="lede">One reader for every authored file, one way to say what a file may contain,
+and one way to ask what the data declares. Data configures; behaviour stays in Java.</p>
+
+<h2>Nothing parses JSON any more</h2>
+
+<p>Every authored file is read into a <code>DataContainer</code> — the same structured
+value the saves and the network codecs use — and every loader decodes from that.</p>
+
+<pre><code>DataContainer file = DataJson.parse(stream, "assets/myaddon/thing.json");</code></pre>
+
+<p>A loader written this way does not know the file was JSON, which is the point: another
+authored syntax would be one class, not a migration. Two things JSON can express that a
+container cannot are refused by name rather than guessed at — an array mixing types, since
+a list holds one type, and <code>null</code>, since a container distinguishes absent from
+present. A number stays whole when it is whole, and a list with any decimal in it is
+decimal throughout, because <code>[0, 22.5, 0]</code> is a rotation rather than two
+types.</p>
+
+<h2>A schema says what a file may contain</h2>
+
+<pre><code>static final DataSchema TEXTURE = DataSchema.of("texture")
+        .name("path")                       // required, and checked as an Identifier
+        .whole("width", 0)                  // optional, with a fallback
+        .flag("translucent", false)
+        .build();
+
+static final DataSchema SKIN = DataSchema.of("skin")
+        .version(AssetVersion.ENTITY_SKIN)  // owns format_version
+        .optionalText("id")
+        .map("textures", TEXTURE)           // author-named entries, each a TEXTURE
+        .build();
+
+DataContainer file = SKIN.read(DataJson.parse(stream, source), source);</code></pre>
+
+<table>
+<tr><th>Kind</th><th>Written as</th></tr>
+<tr><td><code>text</code> / <code>optionalText</code></td><td>Text</td></tr>
+<tr><td><code>name</code></td><td>An identifier, <code>namespace:path</code>, checked here rather than three files later</td></tr>
+<tr><td><code>whole</code></td><td>A whole number; <code>2.5</code> is refused</td></tr>
+<tr><td><code>number</code></td><td>Any number</td></tr>
+<tr><td><code>flag</code></td><td><code>true</code> or <code>false</code></td></tr>
+<tr><td><code>object</code></td><td>A nested object with a schema of its own</td></tr>
+<tr><td><code>map</code></td><td>An object whose keys the author chooses, each value one schema</td></tr>
+<tr><td><code>list</code></td><td>A list of one kind, or of objects with a schema</td></tr>
+<tr><td><code>any</code></td><td>Carried through unread — an author's own block, or a value that is genuinely two things</td></tr>
+</table>
+
+<p>A method with a fallback is optional and the fallback is filled in;
+<code>optionalText</code> and friends are optional with nothing to put in their place, for
+fields where absent has no sensible substitute. <b>Reading fills the gaps</b>, so a decoder
+asks for a field and gets one:</p>
+
+<pre><code>// before: texture.has("width") ? texture.get("width").getAsInt() : 0
+int width = texture.getInt("width");</code></pre>
+
+<div class="note">
+<p><b>Every problem in a file is reported at once</b>, by path, so a file with four
+mistakes is fixed once rather than opened four times:</p>
+<pre><code>"materials/blocks/grass.strmat" is not readable:
+  - materials.top.albedo: expected an identifier, found a whole number
+  - materials.side: expected an object, found text</code></pre>
+</div>
+
+<p>A key the schema does not name is <b>kept</b>, not refused: a file written for a newer
+build should still be readable, which is what <code>format_version</code> is for. Ask
+<code>schema.unknown(file)</code> for the leftovers and warn about them — that is how a
+typo gets noticed without a file being rejected over it.</p>
+
+<h2>Asking what exists</h2>
+
+<p>A <code>ContentType</code> declares a kind of data-driven content: where its files live,
+what shape they have, and the Java that turns one into an object.</p>
+
+<pre><code>public static final ContentType&lt;Recipe&gt; RECIPES = ContentType.of(
+        Identifier.of("myaddon:recipes"),
+        "recipes", ".json",
+        RECIPE_SCHEMA,
+        (id, data) -&gt; Recipe.of(id, data));
+
+Content.register(RECIPES);            // in your initialization entrypoint
+
+Content.ids(RECIPES)                  // what the data declares, without reading it
+Content.get(RECIPES, id)              // one, read on first ask and remembered
+Content.entries(RECIPES)              // all of them, read
+Content.failures()                    // what would not read, and why</code></pre>
+
+<p>Listing is a directory walk; reading parses and validates. They are separate because an
+addon shipping four hundred models should pay for the ones the game reaches while still
+being able to say it has four hundred.</p>
+
+<div class="caution">
+<p><b>This is the line between data and code.</b> A content type is declared in Java, with
+a Java function that reads it. Data supplies instances and configuration; it cannot
+introduce a kind of thing the engine has no code for. Adding a new <em>behaviour</em> is
+still writing Java — what data decides is how much of it there is and how it is set up.</p>
+</div>
+
+<h2>What the engine declares</h2>
+
+<table>
+<tr><th>Content</th><th>Files</th><th>Becomes</th></tr>
+<tr><td><code>strata:materials</code></td><td>any <code>.strmat</code></td><td>A named set of PBR materials</td></tr>
+<tr><td><code>strata:block_models</code></td><td><code>models/blocks/*.json</code></td><td><code>BlockModel</code></td></tr>
+<tr><td><code>strata:block_states</code></td><td><code>blockstates/*.json</code></td><td>The validated file — what a variant key means depends on the block</td></tr>
+<tr><td><code>strata:animation_graphs</code></td><td><code>animations/entities/*.stranimgraph</code></td><td><code>AnimationGraph</code></td></tr>
+</table>
+
+<p>A material is named by its whole asset path — <code>strata:materials/blocks/stone</code>
+— because a model refers to one that way, so its content type declares no directory. A
+block model is named <code>strata:stone</code> and found under one. Both conventions are in
+the assets already.</p>
+
+<h2>Where the engine's own assets come from</h2>
+
+<p>They are a pack like any other, consulted <em>after</em> every mounted pack, so an addon
+still overrides a shipped asset. That is what makes them listable at all: a classloader
+answers "give me this" and never "what do you have".</p>
+
+<pre><code>ResourceProvider.resourceManager().listAssets("models/blocks", ".json");</code></pre>
+
+<h2>Binary formats are not part of this</h2>
+
+<p><code>.strentity</code> and <code>.stranim</code> stay binary and keep their own readers.
+They are large, machine-written and read once; a schema describing a file nobody edits by
+hand would be documentation of a thing that does not need it. See
+<a href="versioning.html">Versioning</a> for how their versions are declared.</p>
+
+<footer>
+The rationale — what was tried, what broke, and why JSON stayed — is in
+<code>AI info/StrataEngine_Roadmap.md</code>.
+</footer>
+
+</main>
+</div>
+</body>
+</html>

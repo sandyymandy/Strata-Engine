@@ -87,7 +87,7 @@ final class GBuffer {
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                 VK_IMAGE_ASPECT_COLOR_BIT);
 
-        LOG.status("Init", "G-buffer allocated at {}x{} ({} color + depth + HDR light)",
+        LOG.info("G-buffer allocated at {}x{} ({} color + depth + HDR light)",
                 width, height, COLOR_ATTACHMENTS);
     }
 
@@ -194,7 +194,7 @@ final class GBuffer {
         material.destroy(device);
         depth.destroy(device);
         light.destroy(device);
-        LOG.status("Shutdown", "G-buffer destroyed");
+        LOG.info("G-buffer destroyed");
     }
 
     // ===============================================================

@@ -7,6 +7,15 @@ pluginManagement {
 
 rootProject.name = 'strata-engine'
 
+/*
+ * Two modules, not five.
+ *
+ * strata-api carries the addon contract and the loader that bootstraps it;
+ * strata-core carries the engine itself, with the client, server and common
+ * boundary drawn in packages rather than in projects. Separate projects would buy
+ * one thing packages cannot — Gradle physically keeping the renderer off the
+ * simulation's compile path — and that becomes worth its cost when a headless
+ * server ships. Until then the boundary is enforced by SimulationBoundaryTest.
+ */
 include 'strata-api'
 include 'strata-core'
-include 'strata-loader'

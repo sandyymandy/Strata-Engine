@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blockbench toolkit — Strata Engine</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="shell">
+
+<nav class="side">
+    <a class="home" href="../index.html">Strata Engine</a>
+    <span class="tag">Engine documentation</span>
+    <div class="cols">
+        <h4>Start here</h4>
+        <a href="../index.html">Overview</a>
+        <a href="addons.html">API &amp; addons</a>
+
+        <h4>Systems</h4>
+        <a href="rendering.html">Helios renderer</a>
+        <a href="world.html">World &amp; blocks</a>
+        <a href="physics.html">Physics</a>
+        <a href="entities.html">Entities &amp; animation</a>
+        <a href="networking.html">Networking</a>
+        <a href="data.html">Data-driven content</a>
+        <a href="versioning.html">Versioning</a>
+        <a class="here" href="toolkit.html">Blockbench toolkit</a>
+    </div>
+</nav>
+
+<main>
+
+<h1>Blockbench toolkit</h1>
+<p class="path">strata-core/src/main/resources/tools/BlockBench Plugin/strata_engine_tool_kit.js</p>
+<p class="lede">The plugin that authors every asset the engine reads: entity models,
+skins, animation clips, prop models and materials. Targets <b>Blockbench 5.1</b>.</p>
+
+<h2>Installing</h2>
+
+<p>Blockbench &rarr; <i>File &rarr; Plugins &rarr; Load Plugin from File</i>, and pick
+<code>strata_engine_tool_kit.js</code>. It registers two model formats, an animation
+codec, and a set of export actions under <i>File &rarr; Export</i>.</p>
+
+<h2>What it produces</h2>
+
+<table>
+<tr><th>File</th><th>Kind</th><th>Holds</th><th>Version</th></tr>
+<tr><td><code>.strentity</code></td><td>binary</td><td>Entity geometry, both bone hierarchies, skinning, physics armatures</td><td>511</td></tr>
+<tr><td><code>.stranim</code></td><td>binary</td><td>Animation clips</td><td>3</td></tr>
+<tr><td><code>.strskin</code></td><td>JSON</td><td>An entity's textures and materials</td><td>3</td></tr>
+<tr><td><code>.strprop</code></td><td>JSON</td><td>Block and item models</td><td>2</td></tr>
+<tr><td><code>.strmat</code></td><td>JSON</td><td>PBR material sets for props</td><td>&mdash;</td></tr>
+</table>
+
+<div class="note">
+<p>The engine declares the same numbers in <code>AssetVersion</code>, and a test reads
+this plugin's source to check the two agree. Bumping one and forgetting the other gives
+an engine that refuses every file its own toolkit writes, so <b>if you change a version
+constant here, change it there in the same commit.</b></p>
+</div>
+
+<h2>Where exports go</h2>
+
+<p>The engine resolves companions from the model's identifier, so the layout matters:</p>
+
+<pre><code>assets/&lt;namespace&gt;/models/entities/&lt;id&gt;.strentity
+assets/&lt;namespace&gt;/materials/entities/&lt;id&gt;.strskin
+assets/&lt;namespace&gt;/animations/entities/&lt;id&gt;.stranim
+assets/&lt;namespace&gt;/animations/entities/&lt;id&gt;.stranimgraph   ← hand-written, not exported</code></pre>
+
+<p><i>Export Strata Asset Bundle</i> writes all of this in one go, with the textures,
+in the right tree. It is the export to reach for.</p>
+
+<h2>Authoring an entity</h2>
+
+<ol>
+    <li><i>New &rarr; Strata Entity Model</i>. Set the namespace and asset id when
+        prompted; every generated path is built from them.</li>
+    <li>Build the rig. <b>Exactly one root group bone</b> is required.</li>
+    <li>Cuboids and meshes parented to group bones are rigid. Meshes under an
+        <b>Armature</b> are weighted, up to four influences per vertex.</li>
+    <li>Tag any armature the solver should drive: <i>File &rarr; Strata Physics Armatures</i>.</li>
+    <li>Animate in the <i>Animate</i> tab.</li>
+    <li><i>File &rarr; Export &rarr; Export Strata Asset Bundle</i>.</li>
+</ol>
+
+<div class="caution">
+<p><b>Model space is 32 units to the block</b> — double vanilla resolution. The format
+sets <code>block_size: 32</code> so the viewport grid matches. The player model is 66.5
+units, which is 2.08 blocks.</p>
+</div>
+
+<h2>Armatures</h2>
+
+<p>Two rigs, and a Strata model uses both. <b>Group bones</b> move their geometry rigidly —
+a head, an arm, a limb that swings. An <b>armature</b> deforms a mesh across a joint by
+weight, which is what you want where something has to bend rather than hinge: a neck, a
+waist, a cloth fold.</p>
+
+<div class="caution">
+<p><b>The format enables both.</b> Until recently it declared <code>bone_rig</code> alone,
+so Blockbench offered no way to add an armature at all while the exporter happily wrote an
+armature section — the plugin could read rigs it could not author. The format now sets
+<code>armature_rig</code> as well, and <i>Add Armature</i> is available in the outliner.</p>
+</div>
+
+<h3>Physics armatures</h3>
+
+<p>Some armatures are not animation-driven: hair, a tail, a cloak. Tag them in
+<i>File &rarr; Strata Physics Armatures</i>, and the solver drives them instead.</p>
+
+<p><b>The armature is the unit, not the bone.</b> A chain with half its bones keyed and half
+simulated has no coherent pose, so the tag is a statement about the whole rig. Keys on a
+tagged armature's bones are dropped when the clip is baked — the engine never lets an
+animation and the solver fight over the same bone.</p>
+
+<div class="note">
+<p><b><code>ph_</code> still works</b> as a fallback: an untagged armature whose bones are
+named that way is treated as simulated, and files older than <code>.strentity</code> 511
+are read the same way. Prefer the dialog — renaming a bone to change its behaviour also
+renames what every clip targets.</p>
+</div>
+
+<h2>Animation</h2>
+
+<p>The entity format sets <code>animation_mode: true</code> and registers an
+<code>AnimationCodec</code>, which is Blockbench 5.1's reworked mechanism — separate
+from the model codec and attached to the format as <code>animation_codec</code>.</p>
+
+<p><i>Export Strata Entity Animations</i> writes every animation in the project into one
+<code>.stranim</code>. One file rather than one per clip: they share a skeleton, so they
+share the fingerprint that proves the binding, and an entity's clips should arrive
+together or not at all.</p>
+
+<h3>What survives the export</h3>
+
+<table>
+<tr><th>Authored</th><th>Exported</th></tr>
+<tr><td>Rotation, position, scale channels</td><td>All three, per bone</td></tr>
+<tr><td>Step, linear, Catmull-Rom, bezier</td><td>All four, <b>per keyframe</b></td></tr>
+<tr><td>Bezier handles</td><td>All four handles, per axis</td></tr>
+<tr><td>A keyframe with two data points</td><td>Both values — the instant pop is preserved</td></tr>
+<tr><td>Loop mode (once / loop / hold)</td><td>Yes</td></tr>
+<tr><td>Animation length</td><td>Yes, or the last keyframe's time if longer</td></tr>
+<tr><td>Keys on a cube or mesh</td><td><b>Dropped</b>, and named in a warning</td></tr>
+<tr><td>Timeline markers and effects</td><td><b>Not yet</b> — the event section is reserved but unwritten</td></tr>
+</table>
+
+<h3>Importing clips back</h3>
+
+<p><i>File &rarr; Import &rarr; Import Strata Entity Animations</i> reads a
+<code>.stranim</code> back into the open project as editable animations, with the second
+data points and all four bezier handles intact.</p>
+
+<p>Into the <em>open</em> project, not a new one: a clip carries no geometry, so the only
+project it means anything in is the one holding the rig it was authored against. A channel
+naming a bone this rig does not have is listed when the import finishes rather than dropped
+in silence, and a fingerprint mismatch warns rather than refuses — a bone was probably
+renamed, which is exactly when you want the old clips back to fix them.</p>
+
+<h3>The skeleton fingerprint</h3>
+
+<p>Every <code>.stranim</code> carries a hash over the ordered bone names of the model it
+was authored against. The engine checks it when binding, <b>warns on a mismatch naming both
+sides, and plays the clips anyway</b>.</p>
+
+<p>It can afford to, because binding is by <em>name</em>: a channel resolves to whatever
+bone the model calls that, a channel naming a bone the model no longer has is dropped and
+listed, and a clip that binds to nothing at all says so. So a rig that has gained bones
+keeps every clip authored before them, which is the normal state of a rig under
+construction.</p>
+
+<div class="caution">
+<p><b>The warning still means something.</b> Two unrelated models that share a bone name
+will animate each other's geometry, and that reads as "the animation is bad" rather than as
+a binding fault. If a clip looks wrong and this warning is in the log, re-export whichever
+file is older before looking anywhere else.</p>
+<p>Re-exporting the model alone is not enough. Export the bundle.</p>
+</div>
+
+<h2>The animation graph</h2>
+
+<p><code>.stranimgraph</code> is <b>not</b> exported by the plugin — it is hand-written
+JSON, like blockstates. Nobody hand-edits a keyframe; everybody hand-edits a transition
+threshold. See <a href="entities.html">Entities &amp; animation</a> for the schema.</p>
+
+<h2>Props and materials</h2>
+
+<p><i>New &rarr; Strata Prop Model</i> for blocks and items. Exports <code>.strprop</code>
+(geometry, JSON) plus a companion <code>.strmat</code> (PBR materials). The prop format
+uses the same 0–32 model space.</p>
+
+<div class="note">
+<p>Blockbench packs metalness, emissive and roughness into a single MER image, while a
+<code>.strmat</code> declares those channels separately. Importing a skin or material
+back into Blockbench therefore rebuilds the material groups but cannot recover MER pixel
+data — the plugin says so when it happens.</p>
+</div>
+
+<h2>Conventions the plugin commits to</h2>
+
+<ul>
+    <li><b>Little-endian</b> everywhere in the binary formats.</li>
+    <li><b>uint16-length-prefixed UTF-8 strings</b>, in a shared string table indexed by
+        everything else.</li>
+    <li><b>A fixed-width header</b> per format, whose width never changes between
+        versions — only how much of it is reserved.</li>
+    <li><b>A version constant with its history documented</b> in a comment beside it.</li>
+</ul>
+
+<footer>
+The <code>.stranim</code> wire layout is specified in
+<code>AI info/StrataEngine_Entity_Render_Architecture.md</code> section 7; the engine's
+readers are the other half of the contract.
+</footer>
+
+</main>
+</div>
+</body>
+</html>

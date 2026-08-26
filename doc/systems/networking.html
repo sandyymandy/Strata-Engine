@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Networking — Strata Engine</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="shell">
+
+<nav class="side">
+    <a class="home" href="../index.html">Strata Engine</a>
+    <span class="tag">Engine documentation</span>
+    <div class="cols">
+        <h4>Start here</h4>
+        <a href="../index.html">Overview</a>
+        <a href="addons.html">API &amp; addons</a>
+
+        <h4>Systems</h4>
+        <a href="rendering.html">Helios renderer</a>
+        <a href="world.html">World &amp; blocks</a>
+        <a href="physics.html">Physics</a>
+        <a href="entities.html">Entities &amp; animation</a>
+        <a class="here" href="networking.html">Networking</a>
+        <a href="data.html">Data-driven content</a>
+        <a href="versioning.html">Versioning</a>
+        <a href="toolkit.html">Blockbench toolkit</a>
+    </div>
+</nav>
+
+<main>
+
+<h1>Networking</h1>
+<p class="path">engine.strata.common.network &middot; engine.strata.server &middot; engine.strata.client.network</p>
+<p class="lede">A server-authoritative simulation with client prediction. Singleplayer
+runs a real server in-process over a memory transport, so there is one code path rather
+than two that drift.</p>
+
+<h2>Shape</h2>
+
+<pre><code>Client                                     Server
+──────                                     ──────
+InputSampler ──▶ PlayerInputSBPacket ─────▶ ServerInputQueue ──▶ world.tick()
+ClientPrediction ◀── PlayerPositionCBPacket ◀── PlayerSession.publish()
+     │                    (carries lastSequence + serverTick)
+     └── replay unconfirmed inputs</code></pre>
+
+<p>The client sends <em>intents</em>, never state. It predicts locally, and reconciles
+when the authoritative answer arrives.</p>
+
+<h2>Transports</h2>
+
+<table>
+<tr><th>Transport</th><th>Used for</th></tr>
+<tr><td><code>MemoryTransport</code></td><td>Singleplayer. The server runs in-process on its own thread.</td></tr>
+<tr><td><code>SocketTransport</code></td><td>Multiplayer, and the integration tests.</td></tr>
+</table>
+
+<p><code>NetworkLatency</code> wraps either with a base delay and per-frame jitter, so
+prediction can be exercised over a link that has something to correct for. Each frame
+samples its own delay, so two frames sent back to back may arrive out of order — which
+is the one thing about a real link a zero-jitter delay cannot stand in for, and why the
+protocol carries sequence numbers rather than trusting arrival order.</p>
+
+<h2>Packets</h2>
+
+<p>A packet is a record, a codec, and a spec that binds them to an identifier, a
+connection state and a handler.</p>
+
+<pre><code>public record ExampleCBPacket(int value) implements Packet&lt;ClientContext&gt; {
+
+    public static final DataCodec&lt;ExampleCBPacket&gt; CODEC = DataCodec.of(
+            (packet, out) -&gt; out.putInt("v", packet.value()),
+            in -&gt; new ExampleCBPacket(in.getInt("v")));
+
+    public static final PacketSpec&lt;ExampleCBPacket, ClientContext&gt; SPEC = PacketSpec
+            .clientbound(Identifier.ofEngine("example"), ConnectionState.PLAY, CODEC)
+            .handler((packet, context) -&gt; context.doSomething(packet));
+
+    @Override public PacketSpec&lt;?, ?&gt; spec() { return SPEC; }
+}</code></pre>
+
+<p>Register it in <code>Packets.registerAll()</code>. <b>Wire ids are handed out in
+sorted identifier order when the table freezes</b>, so the declaration order in that
+method is for reading only.</p>
+
+<h3>Two version checks, answering different questions</h3>
+
+<table>
+<tr><th></th><th>Answers</th></tr>
+<tr><td><code>Packets.PROTOCOL_VERSION</code></td><td>Do the two builds agree about a packet's <em>fields</em>?</td></tr>
+<tr><td><code>PacketRegistry.fingerprint()</code></td><td>Do they hold the same <em>packets</em>? Version cannot see this, and sorted ids make it worth asking.</td></tr>
+</table>
+
+<p>Both are compared at login. Neither is a <code>FormatVersion</code> — a protocol is
+negotiated between two live builds, not read back off a disk.</p>
+
+<h3>Contexts</h3>
+
+<p>A packet handler receives a context, not the world. <code>ClientContext</code> and
+<code>ServerContext</code> are narrow interfaces, which is what lets packet handling be
+tested with a recording fake and no world at all.</p>
+
+<h2>Prediction and reconciliation</h2>
+
+<p>The client stamps every input with a sequence number and keeps it in a ring. The
+server's <code>PlayerPositionCBPacket</code> names the last sequence it accounts for,
+so the client knows exactly which of its own inputs are still unconfirmed and replays
+only those.</p>
+
+<div class="note">
+<p><b>The position packet carries velocity too, and that is not redundant.</b> A
+position alone is not a state a client can rewind to: a client that snapped position
+while keeping the velocity it predicted would be corrected in position and wrong in its
+derivative — a divergence that re-diverges on the very next tick instead of converging,
+worst mid-fall.</p>
+</div>
+
+<h2>The shared tick</h2>
+
+<p>Everything timed needs both sides to agree what tick it is. The server publishes a
+monotonic counter; the client estimates it.</p>
+
+<pre><code>// Server: a plain monotonic long, incremented in tickOnce(), never reset.
+long now = server.currentTick();
+
+// Client: seeded at login, corrected by every authoritative position.
+serverTick.set(joined.serverTick());              // at login
+serverTick.observeUncompensated(packet.serverTick());  // on each position
+serverTick.advance(ServerTick.SECONDS_PER_TICK);  // once per client tick
+
+long tick    = serverTick.tick();      // whole ticks
+double part  = serverTick.partial();   // [0,1) for interpolation</code></pre>
+
+<p>The tick rides on two packets: <code>LoginSuccessCBPacket</code>, so a joining client
+starts from a value rather than counting up from zero, and
+<code>PlayerPositionCBPacket</code>, which already reaches every player every tick.</p>
+
+<h3>The correction adjusts the rate, never the offset</h3>
+
+<div class="caution">
+<p>Adding a signed error to the estimate steps the clock <b>backwards</b> whenever it is
+ahead — and a backwards clock steps every playing animation backwards with it. So an
+advance is the elapsed time plus at most ten percent of it: the sum cannot be negative,
+so the clock is monotonic by construction. Being behind makes it run fast for a while.</p>
+</div>
+
+<p>A discrepancy over half a second resets outright and logs it. That is not drift — it
+is a suspended client, a stalled link, or a server that restarted — and easing across
+four minutes at ten percent would take forty.</p>
+
+<h3>Known limitation: no latency compensation</h3>
+
+<p>A stamp is the tick the server held when it <em>sent</em> the packet, so an estimate
+that tracks observations faithfully sits one-way latency behind — eight ticks at 100 ms.
+Two clients differ by the difference in their latencies.</p>
+
+<p>Everything on one client stays consistent with everything else on that client, which
+is what per-entity animation needs. A cutscene running across several clients is what
+would notice. <code>ServerTick.observe</code> already takes a travel time; nothing
+measures one yet, which is why the method every caller reaches for is named
+<code>observeUncompensated</code>.</p>
+
+<h2>The server loop</h2>
+
+<pre><code>private void tickOnce() {
+    currentTick++;
+    acceptConnections();
+    receive();
+    world.tick();
+    offerNewChunks();
+    publish();      // publishing before simulating would answer the previous tick's question
+    sweep();
+}</code></pre>
+
+<p>A fixed timestep at <code>PhysicsConfig.TICKS_PER_SECOND</code> (80 Hz) with bounded
+catch-up: a stall is repaid rather than either frozen through or silently ignored, and
+debt past the cap is dropped with a log line. <code>TickMonitor</code> reports what a
+tick cost.</p>
+
+<h2>Commands</h2>
+
+<pre><code>commands.register(Commands.literal("say")
+        .requires(CommandSource.LEVEL_OWNER)
+        .then(Commands.argument("message", ArgumentTypes.GREEDY)
+                .executes(context -&gt; context.server().broadcastChat(
+                        context.source().name(),
+                        context.get("message", String.class)))));</code></pre>
+
+<p>A tree of literals and typed arguments, with a permission level per node. Sources are
+the console or a player.</p>
+
+<footer>
+The replication design for animation state — and why locomotion is derived rather than
+sent — is in <code>AI info/StrataEngine_Entity_Render_Architecture.md</code> section 9.
+</footer>
+
+</main>
+</div>
+</body>
+</html>

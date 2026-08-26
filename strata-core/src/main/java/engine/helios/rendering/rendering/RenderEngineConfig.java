@@ -60,7 +60,21 @@ public record RenderEngineConfig(
                 height,
                 title,
                 true,
-                false,
+                validationRequested(),
                 2);
+    }
+
+    /**
+     * Whether {@code -Dstrata.validation=true} asked for the Vulkan validation layers.
+     *
+     * <p>Off by default because they cost real frame time, and reachable without a
+     * rebuild because the failures worth catching with them &mdash; a draw reading memory
+     * a transfer has not finished writing, most recently &mdash; appear as corrupt
+     * geometry rather than as an error, and are otherwise diagnosed by argument.
+     * Pair with {@code VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT}
+     * to get the synchronisation hazards specifically.
+     */
+    private static boolean validationRequested() {
+        return Boolean.getBoolean("strata.validation");
     }
 }

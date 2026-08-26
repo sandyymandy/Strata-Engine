@@ -17,7 +17,7 @@ package engine.helios.rendering.util;
  *
  * <p>Messages should describe <em>what</em> failed and <em>what the operator
  * can do</em>, e.g.
- * {@code "[Vulkan] - Error - No device exposes a graphics+present queue; update GPU drivers"}.
+ * {@code "No device exposes a graphics+present queue; update GPU drivers"}.
  */
 public class RenderInitException extends RuntimeException {
 

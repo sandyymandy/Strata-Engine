@@ -1,0 +1,7 @@
+accessWidener v1 named
+
+# Everything about probe.Restricted, one verb at a time.
+extendable  class   probe/Restricted
+accessible  method  probe/Restricted  limit  ()I
+accessible  field   probe/Restricted  limit  I
+mutable     field   probe/Restricted  limit  I

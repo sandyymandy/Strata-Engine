@@ -2,8 +2,8 @@ package engine.helios.physics.creation;
 
 import engine.helios.physics.core.PhysicsConfig;
 import engine.helios.physics.voxel.BlockShapeCache;
-import engine.strata.core.util.math.AABB;
-import engine.strata.core.world.SpatialObject;
+import engine.strata.common.util.math.AABB;
+import engine.strata.common.world.SpatialObject;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;

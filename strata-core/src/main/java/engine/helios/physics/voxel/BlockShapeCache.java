@@ -1,9 +1,9 @@
 package engine.helios.physics.voxel;
 
 import engine.helios.physics.core.PhysicsConfig;
-import engine.strata.core.util.BlockPos;
-import engine.strata.core.util.math.AABB;
-import engine.strata.core.world.World;
+import engine.strata.common.util.BlockPos;
+import engine.strata.common.util.math.AABB;
+import engine.strata.common.world.World;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -183,7 +183,7 @@ public final class BlockShapeCache {
     /**
      * Removes the cached entry for the given block position so that the next
      * query re-resolves fresh block data from the world. Call this whenever
-     * {@link engine.strata.core.world.World#setBlock} modifies a block.
+     * {@link engine.strata.common.world.World#setBlock} modifies a block.
      *
      * @param pos the edited block position.
      */

@@ -31,6 +31,25 @@ public interface ArenaMesh {
     /** @return the value added to every index (the base vertex in the shared arena vertex buffer). */
     int vertexOffset();
 
+    /**
+     * Returns this mesh's stable dense slot id, the index of its persistent
+     * visibility flag in the GPU occlusion path. Stable for the lifetime of the
+     * mesh and reused by a later mesh only after this one is disposed.
+     *
+     * @return the slot id, or a negative value if no slot was assigned.
+     */
+    int slotId();
+
+    /**
+     * Writes this mesh's world-space bounding box into the given six-element
+     * array as {@code [minX, minY, minZ, maxX, maxY, maxZ]}. The box is the
+     * conservative bound the GPU occlusion test projects and tests against the
+     * Hi-Z pyramid; it is in the same world space as the arena's baked vertices.
+     *
+     * @param out a six-element array to receive the bounds.
+     */
+    void worldBounds(float[] out);
+
     /** @return {@code true} until {@link #dispose()} has released the arena slot. */
     boolean isAlive();
 

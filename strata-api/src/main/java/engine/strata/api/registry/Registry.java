@@ -36,7 +36,7 @@ public final class Registry<T> {
      */
     public static void init(BackingStoreProvider implementation) {
         if (provider != null) {
-            throw new IllegalStateException("[Registry] - Error - Backing provider already initialized!");
+            throw new IllegalStateException("Backing provider already initialized!");
         }
         provider = implementation;
     }
@@ -56,13 +56,53 @@ public final class Registry<T> {
      * The static entry point for all registrations. Safe to call during Phase 1 initialization.
      *
      * @throws IllegalStateException if called after the registry system has frozen.
+     * @deprecated Prefer the instance form {@link #register(Identifier, Object)}, which
+     *             reads in the natural order &mdash; {@code Registries.BLOCK.register(id, block)}
+     *             rather than {@code Registry.register(Registries.BLOCK, id, block)}.
+     *             Retained so existing call sites keep compiling.
      */
+    @Deprecated
     public static <V, E extends V> E register(Registry<V> registry, Identifier id, E entry) {
-        if (provider == null) {
-            throw new IllegalStateException("[Registry] - Error - Registries are not available yet!");
-        }
-        provider.getStore(registry).put(id, entry);
+        return registry.register(id, entry);
+    }
+
+    // ===============================================================
+    // Instance Registration API
+    // ===============================================================
+
+    /**
+     * Registers an entry under the given identifier.
+     *
+     * <p>Only valid before the loader freezes the registry system, which happens
+     * immediately after the {@code InitializationEntrypoint} stage. Registering
+     * later would shift the numeric ids that saved worlds and connected clients
+     * resolve through, so it fails loudly rather than corrupting them.
+     *
+     * @param id    the namespaced identifier to register under.
+     * @param entry the value to register.
+     * @param <E>   the concrete entry type, returned unchanged for field assignment.
+     * @return {@code entry}, so registration can be inlined into a constant declaration.
+     * @throws IllegalStateException    if the registry system is unavailable or frozen.
+     * @throws IllegalArgumentException if {@code id} is already registered.
+     */
+    public <E extends T> E register(Identifier id, E entry) {
+        requireProvider().getStore(this).put(id, entry);
         return entry;
+    }
+
+    /**
+     * @return {@code true} once this registry has been frozen and no further
+     *         registration is possible.
+     */
+    public boolean isFrozen() {
+        return requireProvider().getStore(this).isFrozen();
+    }
+
+    private static BackingStoreProvider requireProvider() {
+        if (provider == null) {
+            throw new IllegalStateException("Registries are not available yet!");
+        }
+        return provider;
     }
 
     // ===============================================================
@@ -108,5 +148,8 @@ public final class Registry<T> {
         Collection<V> values();
         Set<Identifier> keySet();
         int size();
+
+        /** @return {@code true} once this store is frozen against further registration. */
+        boolean isFrozen();
     }
 }

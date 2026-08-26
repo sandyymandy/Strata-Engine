@@ -1,0 +1,88 @@
+{
+  "materials": "strata:materials/blocks/anvil",
+  "elements": [
+    {
+      "from": [4, 0, 6],
+      "to": [28, 8, 26],
+      "faces": {
+        "down": {
+          "texture": "#all",
+          "cullface": "down",
+          "uv": [2, 3, 14, 13]
+        },
+        "up": {
+          "texture": "#all",
+          "uv": [2, 3, 14, 13]
+        },
+        "north": {
+          "texture": "#all",
+          "uv": [2, 12, 14, 16]
+        },
+        "south": {
+          "texture": "#all",
+          "uv": [2, 12, 14, 16]
+        },
+        "west": {
+          "texture": "#all",
+          "uv": [3, 12, 13, 16]
+        },
+        "east": {
+          "texture": "#all",
+          "uv": [3, 12, 13, 16]
+        }
+      }
+    },
+    {
+      "from": [8, 8, 8],
+      "to": [24, 20, 24],
+      "faces": {
+        "north": {
+          "texture": "#all",
+          "uv": [4, 6, 12, 12]
+        },
+        "south": {
+          "texture": "#all",
+          "uv": [4, 6, 12, 12]
+        },
+        "west": {
+          "texture": "#all",
+          "uv": [4, 6, 12, 12]
+        },
+        "east": {
+          "texture": "#all",
+          "uv": [4, 6, 12, 12]
+        }
+      }
+    },
+    {
+      "from": [0, 20, 6],
+      "to": [32, 32, 26],
+      "faces": {
+        "down": {
+          "texture": "#all",
+          "uv": [0, 3, 16, 13]
+        },
+        "up": {
+          "texture": "#all",
+          "uv": [0, 3, 16, 13]
+        },
+        "north": {
+          "texture": "#all",
+          "uv": [0, 0, 16, 6]
+        },
+        "south": {
+          "texture": "#all",
+          "uv": [0, 0, 16, 6]
+        },
+        "west": {
+          "texture": "#all",
+          "uv": [3, 0, 13, 6]
+        },
+        "east": {
+          "texture": "#all",
+          "uv": [3, 0, 13, 6]
+        }
+      }
+    }
+  ]
+}

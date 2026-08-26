@@ -105,7 +105,7 @@ final class DeferredFrameResources {
         writeUniformBindings();
         refreshGBufferBindings(gBuffer);
 
-        LOG.status("Init", "Deferred frame resources ready ({} frames in flight)", framesInFlight);
+        LOG.info("Deferred frame resources ready ({} frames in flight)", framesInFlight);
     }
 
     // ===============================================================
@@ -325,6 +325,6 @@ final class DeferredFrameResources {
         }
         vkDestroySampler(device.logical(), sampler, null);
         vkDestroyDescriptorPool(device.logical(), descriptorPool, null);
-        LOG.status("Shutdown", "Deferred frame resources destroyed");
+        LOG.info("Deferred frame resources destroyed");
     }
 }

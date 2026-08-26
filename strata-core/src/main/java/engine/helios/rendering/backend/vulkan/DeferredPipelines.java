@@ -1,9 +1,11 @@
 package engine.helios.rendering.backend.vulkan;
 
 import engine.helios.rendering.addon.ShaderPack;
+import engine.helios.rendering.rendering.mesh.SkinnedVertexLayout;
 import engine.helios.rendering.rendering.mesh.VertexLayout;
 import engine.helios.rendering.rendering.shader.ShaderStage;
 import engine.helios.rendering.util.HeliosLog;
+import engine.strata.api.registry.Identifier;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.*;
 
@@ -32,6 +34,9 @@ import static org.lwjgl.vulkan.VK13.*;
  *   <li><b>Geometry</b> &mdash; consumes the interleaved {@link VertexLayout},
  *       writes the three G-buffer colour targets plus depth, driven by a
  *       per-frame camera UBO and per-draw push constants (model + material).</li>
+ *   <li><b>Skinned geometry</b> &mdash; the same targets and the same fragment
+ *       stage, over {@link SkinnedVertexLayout} and a fourth descriptor set
+ *       holding the frame's bone palette.</li>
  *   <li><b>Lighting</b> &mdash; a fullscreen triangle sampling the four G-buffer
  *       targets and a lighting UBO, writing the HDR target. No vertex input,
  *       no depth.</li>
@@ -47,6 +52,9 @@ final class DeferredPipelines {
 
     private static final HeliosLog LOG = HeliosLog.of("Pipelines");
 
+    /** Line width of the debug wireframe overlay; within the guaranteed line-width range. */
+    private static final float WIRE_LINE_WIDTH = 2.0f;
+
     private final VulkanDevice device;
 
     /**
@@ -58,6 +66,9 @@ final class DeferredPipelines {
     private final long bindlessSetLayout;
     private final long materialSetLayout;
 
+    /** The bone palette's set layout, owned by {@link BonePaletteBuffer}. */
+    private final long paletteSetLayout;
+
     private long geometrySetLayout;
     private long lightingSetLayout;
     private long presentSetLayout;
@@ -67,8 +78,19 @@ final class DeferredPipelines {
     private long presentPipelineLayout;
 
     private long geometryPipeline;
+    private long skinnedPipeline;
     private long lightingPipeline;
     private long presentPipeline;
+
+    /** Skinned geometry: the geometry sets plus set 3, and a wider push constant. */
+    private long skinnedPipelineLayout;
+
+    /** Debug overlay: chunk geometry re-drawn in line polygon mode. */
+    private long wireframePipeline;
+
+    /** Transparent debug overlay: alpha-blended forward volumes (e.g. frozen frustum). */
+    private long overlayPipelineLayout;
+    private long overlayPipeline;
 
     // UI pass: alpha-blended screen-space pipeline sampling the bindless texture
     // array. Reuses the externally-owned bindless set layout (set 0).
@@ -81,14 +103,15 @@ final class DeferredPipelines {
 
     DeferredPipelines(VulkanDevice device, VulkanShaderModules shaderModules,
                       ShaderPack pack, int swapchainColorFormat,
-                      long bindlessSetLayout, long materialSetLayout) {
+                      long bindlessSetLayout, long materialSetLayout, long paletteSetLayout) {
         this.device = device;
         this.bindlessSetLayout = bindlessSetLayout;
         this.materialSetLayout = materialSetLayout;
+        this.paletteSetLayout = paletteSetLayout;
         createDescriptorSetLayouts();
         createPipelineLayouts();
         createPipelines(shaderModules, pack, swapchainColorFormat);
-        LOG.status("Init", "Deferred pipelines built for pack '{}'", pack.name());
+        LOG.info("Deferred pipelines built for pack '{}'", pack.name());
     }
 
     // ===============================================================
@@ -172,6 +195,21 @@ final class DeferredPipelines {
                     stack.longs(geometrySetLayout, bindlessSetLayout, materialSetLayout),
                     geoPush, stack);
 
+            /*
+             * Skinned geometry adds set 3 for the bone palette and eight bytes to the
+             * push constant: the entity's palette base and bone count. A new set rather
+             * than a wider set 0, whose layout every other pipeline shares.
+             */
+            VkPushConstantRange.Buffer skinnedPush = VkPushConstantRange.calloc(1, stack);
+            skinnedPush.get(0)
+                    .stageFlags(VK_SHADER_STAGE_VERTEX_BIT)
+                    .offset(0)
+                    .size(SKINNED_PUSH_SIZE);
+            this.skinnedPipelineLayout = createPipelineLayout(
+                    stack.longs(geometrySetLayout, bindlessSetLayout, materialSetLayout,
+                            paletteSetLayout),
+                    skinnedPush, stack);
+
             this.lightingPipelineLayout = createPipelineLayout(
                     stack.longs(lightingSetLayout), null, stack);
 
@@ -195,6 +233,19 @@ final class DeferredPipelines {
                     .size(12);
             this.uiPipelineLayout = createPipelineLayout(
                     stack.longs(bindlessSetLayout), uiPush, stack);
+
+            /*
+             * Transparent overlay: reuses the geometry set (camera UBO at set 0)
+             * for its view-projection and carries a single vec4 colour push
+             * constant in the fragment stage.
+             */
+            VkPushConstantRange.Buffer overlayPush = VkPushConstantRange.calloc(1, stack);
+            overlayPush.get(0)
+                    .stageFlags(VK_SHADER_STAGE_FRAGMENT_BIT)
+                    .offset(0)
+                    .size(16);
+            this.overlayPipelineLayout = createPipelineLayout(
+                    stack.longs(geometrySetLayout), overlayPush, stack);
         }
     }
 
@@ -219,6 +270,9 @@ final class DeferredPipelines {
 
     private void createPipelines(VulkanShaderModules modules, ShaderPack pack, int swapFormat) {
         this.geometryPipeline = buildGeometryPipeline(modules, pack);
+        this.skinnedPipeline = buildSkinnedPipeline(modules, pack);
+        this.wireframePipeline = buildWireframePipeline(modules, pack);
+        this.overlayPipeline = buildOverlayPipeline(modules);
         this.lightingPipeline = buildFullscreenPipeline(modules,
                 pack.lighting().vertex(), pack.lighting().fragment(),
                 lightingPipelineLayout, GBuffer.FORMAT_LIGHT);
@@ -236,9 +290,9 @@ final class DeferredPipelines {
      */
     private long buildUiPipeline(VulkanShaderModules modules, int swapFormat) {
         long vert = modules.build(
-                engine.strata.api.registry.Identifier.of("strata", "ui/ui"), ShaderStage.VERTEX);
+                Identifier.of("strata", "ui/ui"), ShaderStage.VERTEX);
         long frag = modules.build(
-                engine.strata.api.registry.Identifier.of("strata", "ui/ui"), ShaderStage.FRAGMENT);
+                Identifier.of("strata", "ui/ui"), ShaderStage.FRAGMENT);
 
         try (MemoryStack stack = stackPush()) {
             VkPipelineShaderStageCreateInfo.Buffer stages = shaderStages(vert, frag, stack);
@@ -322,13 +376,167 @@ final class DeferredPipelines {
         }
     }
 
+    /** Model matrix, then the entity's palette base and bone count. */
+    static final int SKINNED_PUSH_SIZE = 64 + 2 * Integer.BYTES;
+
+    /**
+     * Builds the skinned geometry pipeline: the geometry pipeline's targets,
+     * depth state and fragment stage over the wider skinned vertex layout.
+     *
+     * <p>The fragment stage comes from the active pack, so an addon that replaces
+     * the look of the engine's surfaces replaces it for skinned geometry too. Only
+     * the vertex stage is the engine's own, because only it knows the palette.
+     */
+    private long buildSkinnedPipeline(VulkanShaderModules modules, ShaderPack pack) {
+        long vert = modules.build(
+                Identifier.of("strata", "deferred/geometry_skinned"), ShaderStage.VERTEX);
+        long frag = modules.build(pack.geometry().fragment(), ShaderStage.FRAGMENT);
+
+        try (MemoryStack stack = stackPush()) {
+            VkPipelineShaderStageCreateInfo.Buffer stages = shaderStages(vert, frag, stack);
+
+            VkVertexInputBindingDescription.Buffer binding =
+                    VkVertexInputBindingDescription.calloc(1, stack);
+            binding.get(0).binding(0)
+                    .stride(SkinnedVertexLayout.STRIDE_BYTES)
+                    .inputRate(VK_VERTEX_INPUT_RATE_VERTEX);
+
+            VkVertexInputAttributeDescription.Buffer attrs =
+                    VkVertexInputAttributeDescription.calloc(6, stack);
+            attrs.get(0).location(SkinnedVertexLayout.LOC_POSITION).binding(0)
+                    .format(VK_FORMAT_R32G32B32_SFLOAT).offset(SkinnedVertexLayout.OFFSET_POSITION);
+            attrs.get(1).location(SkinnedVertexLayout.LOC_NORMAL).binding(0)
+                    .format(VK_FORMAT_R32G32B32_SFLOAT).offset(SkinnedVertexLayout.OFFSET_NORMAL);
+            attrs.get(2).location(SkinnedVertexLayout.LOC_UV).binding(0)
+                    .format(VK_FORMAT_R32G32_SFLOAT).offset(SkinnedVertexLayout.OFFSET_UV);
+            attrs.get(3).location(SkinnedVertexLayout.LOC_MATERIAL).binding(0)
+                    .format(VK_FORMAT_R32_SFLOAT).offset(SkinnedVertexLayout.OFFSET_MATERIAL);
+            attrs.get(4).location(SkinnedVertexLayout.LOC_BONE_INDICES).binding(0)
+                    .format(VK_FORMAT_R32_UINT).offset(SkinnedVertexLayout.OFFSET_BONE_INDICES);
+            attrs.get(5).location(SkinnedVertexLayout.LOC_BONE_WEIGHTS).binding(0)
+                    .format(VK_FORMAT_R32_UINT).offset(SkinnedVertexLayout.OFFSET_BONE_WEIGHTS);
+
+            VkPipelineVertexInputStateCreateInfo vertexInput =
+                    VkPipelineVertexInputStateCreateInfo.calloc(stack)
+                            .sType(VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO)
+                            .pVertexBindingDescriptions(binding)
+                            .pVertexAttributeDescriptions(attrs);
+
+            int[] colorFormats = {
+                    GBuffer.FORMAT_ALBEDO, GBuffer.FORMAT_NORMAL, GBuffer.FORMAT_MATERIAL
+            };
+            long pipeline = assemblePipeline(stack, stages, vertexInput,
+                    skinnedPipelineLayout, colorFormats, true, GBuffer.FORMAT_DEPTH, 3);
+
+            modules.destroy(vert);
+            modules.destroy(frag);
+            return pipeline;
+        }
+    }
+
+    /**
+     * Builds the wireframe overlay pipeline: the same vertex input and layout as
+     * the geometry pipeline, but line polygon mode and a flat, fully-emissive
+     * fragment shader, so re-drawing the chunk arena through it overlays the mesh
+     * edges (and therefore the greedy-meshed quads) on the shaded surfaces.
+     */
+    private long buildWireframePipeline(VulkanShaderModules modules, ShaderPack pack) {
+        long vert = modules.build(pack.geometry().vertex(), ShaderStage.VERTEX);
+        long frag = modules.build(
+                Identifier.of("strata", "deferred/wireframe"),
+                ShaderStage.FRAGMENT);
+
+        try (MemoryStack stack = stackPush()) {
+            VkPipelineShaderStageCreateInfo.Buffer stages = shaderStages(vert, frag, stack);
+
+            VkVertexInputBindingDescription.Buffer binding =
+                    VkVertexInputBindingDescription.calloc(1, stack);
+            binding.get(0).binding(0)
+                    .stride(VertexLayout.STRIDE_BYTES)
+                    .inputRate(VK_VERTEX_INPUT_RATE_VERTEX);
+
+            VkVertexInputAttributeDescription.Buffer attrs =
+                    VkVertexInputAttributeDescription.calloc(4, stack);
+            attrs.get(0).location(VertexLayout.LOC_POSITION).binding(0)
+                    .format(VK_FORMAT_R32G32B32_SFLOAT).offset(VertexLayout.OFFSET_POSITION);
+            attrs.get(1).location(VertexLayout.LOC_NORMAL).binding(0)
+                    .format(VK_FORMAT_R32G32B32_SFLOAT).offset(VertexLayout.OFFSET_NORMAL);
+            attrs.get(2).location(VertexLayout.LOC_UV).binding(0)
+                    .format(VK_FORMAT_R32G32_SFLOAT).offset(VertexLayout.OFFSET_UV);
+            attrs.get(3).location(VertexLayout.LOC_MATERIAL).binding(0)
+                    .format(VK_FORMAT_R32_SFLOAT).offset(VertexLayout.OFFSET_MATERIAL);
+
+            VkPipelineVertexInputStateCreateInfo vertexInput =
+                    VkPipelineVertexInputStateCreateInfo.calloc(stack)
+                            .sType(VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO)
+                            .pVertexBindingDescriptions(binding)
+                            .pVertexAttributeDescriptions(attrs);
+
+            int[] colorFormats = {
+                    GBuffer.FORMAT_ALBEDO, GBuffer.FORMAT_NORMAL, GBuffer.FORMAT_MATERIAL
+            };
+            long pipeline = assemblePipeline(stack, stages, vertexInput,
+                    geometryPipelineLayout, colorFormats, true, GBuffer.FORMAT_DEPTH, 3,
+                    false, true, false);
+
+            modules.destroy(vert);
+            modules.destroy(frag);
+            return pipeline;
+        }
+    }
+
+    /**
+     * Builds the transparent debug overlay pipeline: position-only vertex input,
+     * a flat pushed colour, alpha blending, and a reverse-Z depth test against the
+     * scene depth with no depth write. It draws into the HDR light target so debug
+     * volumes (e.g. the frozen frustum) are correctly occluded by terrain in front
+     * and show through translucently where they are not.
+     */
+    private long buildOverlayPipeline(VulkanShaderModules modules) {
+        long vert = modules.build(
+                Identifier.of("strata", "deferred/overlay"),
+                ShaderStage.VERTEX);
+        long frag = modules.build(
+                Identifier.of("strata", "deferred/overlay"),
+                ShaderStage.FRAGMENT);
+
+        try (MemoryStack stack = stackPush()) {
+            VkPipelineShaderStageCreateInfo.Buffer stages = shaderStages(vert, frag, stack);
+
+            VkVertexInputBindingDescription.Buffer binding =
+                    VkVertexInputBindingDescription.calloc(1, stack);
+            binding.get(0).binding(0)
+                    .stride(VertexLayout.STRIDE_BYTES)
+                    .inputRate(VK_VERTEX_INPUT_RATE_VERTEX);
+
+            VkVertexInputAttributeDescription.Buffer attrs =
+                    VkVertexInputAttributeDescription.calloc(1, stack);
+            attrs.get(0).location(0).binding(0)
+                    .format(VK_FORMAT_R32G32B32_SFLOAT).offset(VertexLayout.OFFSET_POSITION);
+
+            VkPipelineVertexInputStateCreateInfo vertexInput =
+                    VkPipelineVertexInputStateCreateInfo.calloc(stack)
+                            .sType(VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO)
+                            .pVertexBindingDescriptions(binding)
+                            .pVertexAttributeDescriptions(attrs);
+
+            long pipeline = assemblePipeline(stack, stages, vertexInput,
+                    overlayPipelineLayout, new int[]{GBuffer.FORMAT_LIGHT},
+                    true, GBuffer.FORMAT_DEPTH, 1, true, false, false);
+
+            modules.destroy(vert);
+            modules.destroy(frag);
+            return pipeline;
+        }
+    }
+
     /**
      * Builds a fullscreen-triangle pipeline (lighting or present): no vertex
      * input, no depth, a single colour attachment.
      */
     private long buildFullscreenPipeline(VulkanShaderModules modules,
-                                         engine.strata.api.registry.Identifier vertId,
-                                         engine.strata.api.registry.Identifier fragId,
+                                         Identifier vertId,
+                                         Identifier fragId,
                                          long layout, int colorFormat) {
         long vert = modules.build(vertId, ShaderStage.VERTEX);
         long frag = modules.build(fragId, ShaderStage.FRAGMENT);
@@ -362,7 +570,7 @@ final class DeferredPipelines {
                                   int depthFormat,
                                   int colorAttachmentCount) {
         return assemblePipeline(stack, stages, vertexInput, layout, colorFormats,
-                depthTest, depthFormat, colorAttachmentCount, false);
+                depthTest, depthFormat, colorAttachmentCount, false, false, depthTest);
     }
 
     private long assemblePipeline(MemoryStack stack,
@@ -374,6 +582,28 @@ final class DeferredPipelines {
                                   int depthFormat,
                                   int colorAttachmentCount,
                                   boolean alphaBlend) {
+        return assemblePipeline(stack, stages, vertexInput, layout, colorFormats,
+                depthTest, depthFormat, colorAttachmentCount, alphaBlend, false, depthTest);
+    }
+
+    /**
+     * @param wireframe  when true, rasterize in line polygon mode with an
+     *                   equal-or-nearer depth test, overlaying geometry as a
+     *                   wireframe on the filled surfaces (reverse-Z).
+     * @param depthWrite whether the pipeline writes depth; false for overlays that
+     *                   test against but must not disturb the scene depth.
+     */
+    private long assemblePipeline(MemoryStack stack,
+                                  VkPipelineShaderStageCreateInfo.Buffer stages,
+                                  VkPipelineVertexInputStateCreateInfo vertexInput,
+                                  long layout,
+                                  int[] colorFormats,
+                                  boolean depthTest,
+                                  int depthFormat,
+                                  int colorAttachmentCount,
+                                  boolean alphaBlend,
+                                  boolean wireframe,
+                                  boolean depthWrite) {
         VkPipelineInputAssemblyStateCreateInfo inputAssembly =
                 VkPipelineInputAssemblyStateCreateInfo.calloc(stack)
                         .sType(VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO)
@@ -389,10 +619,10 @@ final class DeferredPipelines {
         VkPipelineRasterizationStateCreateInfo raster =
                 VkPipelineRasterizationStateCreateInfo.calloc(stack)
                         .sType(VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO)
-                        .polygonMode(VK_POLYGON_MODE_FILL)
+                        .polygonMode(wireframe ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL)
                         .cullMode(VK_CULL_MODE_NONE)
                         .frontFace(VK_FRONT_FACE_COUNTER_CLOCKWISE)
-                        .lineWidth(1.0f);
+                        .lineWidth(wireframe ? WIRE_LINE_WIDTH : 1.0f);
 
         VkPipelineMultisampleStateCreateInfo multisample =
                 VkPipelineMultisampleStateCreateInfo.calloc(stack)
@@ -425,8 +655,13 @@ final class DeferredPipelines {
                 VkPipelineDepthStencilStateCreateInfo.calloc(stack)
                         .sType(VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO)
                         .depthTestEnable(depthTest)
-                        .depthWriteEnable(depthTest)
-                        .depthCompareOp(VK_COMPARE_OP_LESS)
+                        // Overlays (wireframe, transparent) test against the scene
+                        // depth but must not write it; wireframe additionally accepts
+                        // equal depth so its coplanar edges are not z-fought away.
+                        .depthWriteEnable(depthWrite)
+                        // Reverse-Z: near maps to depth 1, far to 0, so nearer
+                        // fragments have the greater depth and pass with GREATER.
+                        .depthCompareOp(wireframe ? VK_COMPARE_OP_GREATER_OR_EQUAL : VK_COMPARE_OP_GREATER)
                         .depthBoundsTestEnable(false)
                         .stencilTestEnable(false);
 
@@ -516,6 +751,26 @@ final class DeferredPipelines {
         return geometryPipeline;
     }
 
+    long skinnedPipeline() {
+        return skinnedPipeline;
+    }
+
+    long skinnedPipelineLayout() {
+        return skinnedPipelineLayout;
+    }
+
+    long wireframePipeline() {
+        return wireframePipeline;
+    }
+
+    long overlayPipeline() {
+        return overlayPipeline;
+    }
+
+    long overlayPipelineLayout() {
+        return overlayPipelineLayout;
+    }
+
     long lightingPipeline() {
         return lightingPipeline;
     }
@@ -538,11 +793,16 @@ final class DeferredPipelines {
 
     void destroy() {
         vkDestroyPipeline(device.logical(), geometryPipeline, null);
+        vkDestroyPipeline(device.logical(), skinnedPipeline, null);
+        vkDestroyPipeline(device.logical(), wireframePipeline, null);
+        vkDestroyPipeline(device.logical(), overlayPipeline, null);
         vkDestroyPipeline(device.logical(), lightingPipeline, null);
         vkDestroyPipeline(device.logical(), presentPipeline, null);
         vkDestroyPipeline(device.logical(), uiPipeline, null);
 
         vkDestroyPipelineLayout(device.logical(), geometryPipelineLayout, null);
+        vkDestroyPipelineLayout(device.logical(), skinnedPipelineLayout, null);
+        vkDestroyPipelineLayout(device.logical(), overlayPipelineLayout, null);
         vkDestroyPipelineLayout(device.logical(), lightingPipelineLayout, null);
         vkDestroyPipelineLayout(device.logical(), presentPipelineLayout, null);
         vkDestroyPipelineLayout(device.logical(), uiPipelineLayout, null);
@@ -551,6 +811,6 @@ final class DeferredPipelines {
         vkDestroyDescriptorSetLayout(device.logical(), lightingSetLayout, null);
         vkDestroyDescriptorSetLayout(device.logical(), presentSetLayout, null);
 
-        LOG.status("Shutdown", "Deferred pipelines destroyed");
+        LOG.info("Deferred pipelines destroyed");
     }
 }

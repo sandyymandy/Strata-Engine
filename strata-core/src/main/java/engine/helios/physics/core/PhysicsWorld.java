@@ -8,11 +8,12 @@ import engine.helios.physics.dynamic.DynamicBodyManager;
 import engine.helios.physics.dynamic.PlayerManipulator;
 import engine.helios.physics.threading.BodyPartition;
 import engine.helios.physics.threading.PhysicsExecutor;
+import engine.helios.physics.RigidBody;
 import engine.helios.physics.entity.CharacterSolver;
 import engine.helios.physics.entity.EntityBody;
 import engine.helios.physics.voxel.BlockShapeCache;
-import engine.strata.core.util.CoreLogger;
-import engine.strata.core.world.World;
+import engine.strata.common.util.CoreLogger;
+import engine.strata.common.world.World;
 import org.apache.logging.log4j.Logger;
 
 import java.util.ArrayList;
@@ -77,7 +78,7 @@ public final class PhysicsWorld {
         this.dynamicBodies = new DynamicBodyManager(world);
         this.executor      = new PhysicsExecutor();
         this.partition     = new BodyPartition(executor.workerCount());
-        LOG.info("[PhysicsWorld] - Init - Custom physics world ready ({} workers)",
+        LOG.info("Custom physics world ready ({} workers)",
                 executor.workerCount());
     }
 
@@ -85,13 +86,13 @@ public final class PhysicsWorld {
     // Body management
     // ═══════════════════════════════════════════════════════════════════════
 
-    public EntityBody addEntity(engine.helios.physics.RigidBody entity) {
+    public EntityBody addEntity(RigidBody entity) {
         EntityBody body = new EntityBody(entity);
         entityBodies.add(body);
         return body;
     }
 
-    public void removeEntity(engine.helios.physics.RigidBody entity) {
+    public void removeEntity(RigidBody entity) {
         entityBodies.removeIf(b -> b.getEntity() == entity);
     }
 
@@ -141,17 +142,31 @@ public final class PhysicsWorld {
             double maxX = entityBodies.stream().mapToDouble(EntityBody::getPosX).max().orElse(0);
             partition.assign(entityBodies, minX - 1, maxX + 1);
 
+            /*
+             * Self-stepped bodies are skipped rather than excluded from the partition:
+             * they still belong to the window in phase 1 and to the contact pass in
+             * phase 4, and only the integration is somebody else's. See
+             * EntityBody.isSelfStepped.
+             */
             java.util.List<Runnable> tasks = new java.util.ArrayList<>();
             for (int p = 0; p < partition.count(); p++) {
                 final java.util.List<EntityBody> slot = partition.getPartition(p);
                 if (!slot.isEmpty()) {
-                    tasks.add(() -> { for (EntityBody b : slot) CharacterSolver.step(b, blockCache, world); });
+                    tasks.add(() -> {
+                        for (EntityBody b : slot) {
+                            if (!b.isSelfStepped()) {
+                                CharacterSolver.step(b, blockCache, world);
+                            }
+                        }
+                    });
                 }
             }
             executor.invokeAll(tasks);
             // Boundary bodies (near partition edges) run sequentially
             for (EntityBody b : partition.getBoundary()) {
-                CharacterSolver.step(b, blockCache, world);
+                if (!b.isSelfStepped()) {
+                    CharacterSolver.step(b, blockCache, world);
+                }
             }
         }
 
@@ -194,6 +209,68 @@ public final class PhysicsWorld {
         }
     }
 
+    // ═══════════════════════════════════════════════════════════════════════
+    // Single-body step
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * Advances one body, and nothing else, by one fixed tick.
+     *
+     * <p>What a client predicting its own player runs, and what a server runs per input
+     * consumed. {@link #step()} is wrong for both: the other bodies have their positions
+     * sent to the client, so integrating them computes an answer about to be delivered.
+     *
+     * <p>Phase 1's window and phase 3's solve for one body, then that body's phase 7. The
+     * phases between need bodies this deliberately did not step. The sync-out is not
+     * optional — the entity the renderer draws reads its own position.
+     *
+     * <p>It does <b>not</b> trim the shape cache, which is the difference between stepping
+     * a body and ticking a world: callers run this in bursts over ground far smaller than
+     * the window radius, so trimming per step would walk the whole cache to evict nothing.
+     * {@link #trimBlockCache()} is the caller's to run once a tick.
+     */
+    public void stepBody(EntityBody body) {
+        if (body == null) {
+            return;
+        }
+        blockCache.setWindow(body.getPosX(), body.getPosY(), body.getPosZ());
+        CharacterSolver.step(body, blockCache, world);
+        body.syncOut();
+    }
+
+    /**
+     * Drops cached block shapes outside the last window set.
+     *
+     * <p>{@link #step()} does this itself, in phase 1, across every body at once. A
+     * caller stepping bodies one at a time owns it, and should run it once per tick
+     * rather than once per step.
+     */
+    public void trimBlockCache() {
+        blockCache.evictOutOfWindow();
+    }
+
+    /**
+     * Finds the body driving an entity.
+     *
+     * <p>A linear scan, because the client's list holds one body worth stepping and a
+     * server never calls this at all — it steps everything. A map keyed on the entity
+     * would be a second structure to keep true for no reader that needs it.
+     *
+     * @param entity the entity bridge to look up.
+     * @return its body, or {@code null} if it was never registered.
+     */
+    public EntityBody bodyOf(RigidBody entity) {
+        if (entity == null) {
+            return null;
+        }
+        for (EntityBody body : entityBodies) {
+            if (body.getEntity() == entity) {
+                return body;
+            }
+        }
+        return null;
+    }
+
     /**
      * Resolves a discrete AABB overlap between an entity and a dynamic body
      * using a mass-weighted impulse, per the cross-system interaction matrix
@@ -230,7 +307,7 @@ public final class PhysicsWorld {
         double eMinY = eb.getPosY(),                  eMaxY = eb.getPosY() + eb.getHeight();
         double eMinZ = eb.getPosZ() - eb.getHalfD(),  eMaxZ = eb.getPosZ() + eb.getHalfD();
 
-        engine.strata.core.util.math.AABB dAabb = db.getWorldAABB();
+        engine.strata.common.util.math.AABB dAabb = db.getWorldAABB();
         double dMinX = dAabb.getMin().getX(), dMaxX = dAabb.getMax().getX();
         double dMinY = dAabb.getMin().getY(), dMaxY = dAabb.getMax().getY();
         double dMinZ = dAabb.getMin().getZ(), dMaxZ = dAabb.getMax().getZ();
@@ -289,7 +366,7 @@ public final class PhysicsWorld {
     // ═══════════════════════════════════════════════════════════════════════
 
     /** Invalidates a single block in the shape cache and wakes nearby dynamic bodies. */
-    public void invalidateBlock(engine.strata.core.util.BlockPos pos) {
+    public void invalidateBlock(engine.strata.common.util.BlockPos pos) {
         blockCache.invalidateAt(pos);
         dynamicBodies.wakeNear(pos.getX(), pos.getY(), pos.getZ());
     }
@@ -304,7 +381,7 @@ public final class PhysicsWorld {
         dynamicBodies.clear();
         creations.clear();
         blockCache.clear();
-        LOG.info("[PhysicsWorld] - Shutdown - Physics world released");
+        LOG.info("Physics world released");
     }
 
     public String getDebugInfo() {

@@ -6,38 +6,31 @@ import engine.helios.rendering.backend.RenderSurface;
 import engine.helios.rendering.window.Window;
 import engine.helios.rendering.backend.vulkan.VulkanBackend;
 import engine.helios.rendering.rendering.frame.GeometrySubmitter;
+import engine.helios.rendering.rendering.frame.UiDrawData;
 import engine.helios.rendering.rendering.light.SceneLighting;
+import engine.helios.rendering.rendering.mesh.ArenaMesh;
 import engine.helios.rendering.rendering.mesh.GpuMesh;
 import engine.helios.rendering.rendering.mesh.MeshData;
 import engine.helios.rendering.util.HeliosLog;
 import engine.helios.rendering.util.RenderInitException;
 import engine.strata.api.registry.Identifier;
 import engine.strata.api.resource.ResourceManager;
-import engine.strata.core.client.frontend.render.Camera;
+import engine.strata.client.render.Camera;
 
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
 
-// ===============================================================
-// HeliosRenderEngine
-// ===============================================================
-
 /**
- * The public entry point into the Helios render engine.
+ * The public entry point into the Helios render engine — the <em>only</em> type the rest of
+ * the engine is expected to hold. It wires a presentable {@link RenderSurface} to a
+ * {@link RenderBackend} and exposes an API-agnostic surface for uploading geometry,
+ * activating shader packs and driving frames.
  *
- * <p>Helios is the heavyweight rendering system that lives in {@code strata-core}
- * per the master architecture, keeping the Loader entirely free of graphics
- * logic. This facade is the <em>only</em> type Strata Core is expected to hold:
- * it wires a presentable {@link RenderSurface} to a Vulkan {@link RenderBackend}
- * and exposes a small, API-agnostic surface for uploading geometry, activating
- * PBR shader packs, and driving frames.
+ * <p>Everything heavier — the Vulkan instance, device and swapchain, the deferred
+ * G-buffer, the render passes and all synchronisation — is owned behind the backend. No
+ * {@code Vk*} or GLFW type is ever exposed from here.
  *
- * <p>Every heavier concern &mdash; the Vulkan instance/device/swapchain, the
- * deferred G-buffer, the render passes, and all synchronization &mdash; is owned
- * behind the backend abstraction. No {@code Vk*} or GLFW type is ever exposed
- * from this class, which is what keeps Strata Core rendering-API-agnostic.
- *
- * <p>Typical lifecycle, driven from the Base Plugin's load phase:
+ * <p>Typical lifecycle, driven from the base plugin's load phase:
  * <pre>{@code
  * HeliosRenderEngine engine = HeliosRenderEngine.create(
  *         RenderEngineConfig.windowed("StrataEngine", 1280, 720),
@@ -77,37 +70,30 @@ public final class HeliosRenderEngine {
     }
 
     /**
-     * Creates and fully initializes a render engine for the given configuration.
+     * Creates a render engine and brings its device, swapchain and G-buffer up before
+     * returning. Any failure along the way throws {@link RenderInitException}.
      *
-     * <p>The  Vulkan backend is created against the shared addon
-     * {@link ResourceManager} (the source of all shader and texture assets) and a
-     * runtime shader-compilation cache directory, and the device/swapchain/
-     * G-buffer are brought up before this returns. Any failure along the way
-     * fails fast with a {@link RenderInitException}.
-     *
-     * @param config               the engine configuration.
-     * @param resources            the addon virtual filesystem used for shader/texture streaming.
-     * @param shaderCacheDirectory the directory runtime-compiled SPIR-V is cached under; the
-     *                             caller resolves this dynamically (e.g. an instance-scoped
-     *                             cache subdirectory) via its own context-bound file system,
-     *                             per the engine's file-system separation directive.
-     * @return a ready-to-drive render engine.
+     * @param resources            the addon virtual filesystem shaders and textures stream
+     *                             from.
+     * @param shaderCacheDirectory where runtime-compiled SPIR-V is cached. The caller
+     *                             resolves it through its own context-bound file system
+     *                             rather than assuming a layout.
      */
     public static HeliosRenderEngine create(RenderEngineConfig config,
                                             ResourceManager resources,
                                             Path shaderCacheDirectory) {
         if (config == null) {
             throw new RenderInitException(
-                    "[Engine] - Error - RenderEngineConfig must not be null");
+                    "RenderEngineConfig must not be null");
         }
         if (resources == null) {
             throw new RenderInitException(
-                    "[Engine] - Error - A ResourceManager is required so Helios can stream "
+                    "A ResourceManager is required so Helios can stream "
                             + "shader and texture assets from the addon virtual filesystem");
         }
         if (shaderCacheDirectory == null) {
             throw new RenderInitException(
-                    "[Engine] - Error - A shader cache directory Path is required so "
+                    "A shader cache directory Path is required so "
                             + "runtime-compiled GLSL shader packs can be cached across frames");
         }
 
@@ -115,7 +101,7 @@ public final class HeliosRenderEngine {
         RenderBackend backend = new VulkanBackend(resources, shaderCacheDirectory);
         backend.initialize(config, surface);
 
-        LOG.status("Ready", "Helios render engine created");
+        LOG.info("Helios render engine created");
         return new HeliosRenderEngine(config, surface, backend);
     }
 
@@ -127,40 +113,71 @@ public final class HeliosRenderEngine {
     // Resources
     // ===============================================================
 
-    /**
-     * Uploads CPU geometry into device-local GPU memory.
-     *
-     * @param data the CPU-side mesh payload.
-     * @return an opaque, disposable GPU mesh handle.
-     */
+    /** Uploads CPU geometry into device-local memory, returning a disposable handle. */
     public GpuMesh uploadMesh(MeshData data) {
         ensureLive();
         return backend.uploadMesh(data);
     }
 
     /**
-     * Uploads indexed, world-space chunk geometry into the shared geometry arena.
-     * The returned handle draws through the batched indirect path so the whole
-     * visible chunk set renders with a single draw call.
+     * Uploads indexed, world-space chunk geometry into the shared arena, whose handle draws
+     * through the batched indirect path so the whole visible chunk set renders in one call.
+     * The bounds are world-space and feed the GPU occlusion pass.
      *
-     * @param data the indexed, world-space chunk mesh.
      * @return an arena mesh handle, or {@code null} if the arena is full.
      */
-    public engine.helios.rendering.rendering.mesh.ArenaMesh uploadChunkGeometry(MeshData data) {
+    public ArenaMesh uploadChunkGeometry(
+            MeshData data,
+            float minX, float minY, float minZ,
+            float maxX, float maxY, float maxZ) {
         ensureLive();
-        return backend.uploadChunkGeometry(data);
+        return backend.uploadChunkGeometry(data, minX, minY, minZ, maxX, maxY, maxZ);
     }
 
-    /** @return a one-line diagnostic snapshot of the chunk geometry arena's occupancy. */
+    /** A one-line diagnostic snapshot of the chunk geometry arena's occupancy. */
     public String chunkArenaStats() {
         ensureLive();
         return backend.chunkArenaStats();
     }
 
     /**
-     * Submits and waits on all chunk geometry uploads accumulated since the last
-     * call, with a single fence. Call once per frame after queuing uploads and
-     * before rendering the frame.
+     * Opens this frame's chunk-upload staging slot. Call once per frame before any
+     * upload; uploads queued on the previous frame have completed once it returns.
+     */
+    public void beginChunkUploadFrame() {
+        ensureLive();
+        backend.beginChunkUploadFrame();
+    }
+
+    /** Where the last batch of chunk uploads spent render-thread time. */
+    public String chunkUploadStats() {
+        ensureLive();
+        return backend.chunkUploadStats();
+    }
+
+    /**
+     * The geometry arena's occupancy in {@code [0, 1]} — the larger of vertex and index
+     * usage — so callers can gate arena-relief work on real memory pressure.
+     */
+    public float chunkArenaPressure() {
+        ensureLive();
+        return backend.chunkArenaPressure();
+    }
+
+    /**
+     * A one-line snapshot of the last frame's post-occlusion GPU draw counts — what
+     * occlusion culling actually left to draw.
+     */
+    public String occlusionDrawStats() {
+        ensureLive();
+        return backend.occlusionDrawStats();
+    }
+
+    /**
+     * Submits the chunk geometry uploads accumulated this frame <em>without</em> waiting on
+     * them. Call once per frame after queuing uploads and before rendering. The geometry is
+     * on the GPU by the next frame, so a freshly uploaded mesh must be kept out of this
+     * frame's draw list.
      */
     public void flushChunkUploads() {
         ensureLive();
@@ -168,13 +185,59 @@ public final class HeliosRenderEngine {
     }
 
     /**
-     * Activates a PBR shader pack, streaming and validating every stage it names.
-     *
-     * <p>Because packs are resolved through the addon resource manager, calling
-     * this after an addon reload re-binds the pipeline to the overriding pack,
-     * which is the mechanism behind shader hot-swap.
-     *
-     * @param pack the shader pack to activate (e.g. {@link ShaderPack#DEFAULT}).
+     * Whether a resident chunk's occlusion slot was confirmed visible in the last completed
+     * pass, so a chunk hidden for a sustained streak can be evicted from the arena rather
+     * than only skipped in the draw list.
+     */
+    public boolean isChunkSlotVisible(int slotId) {
+        ensureLive();
+        return backend.isChunkSlotVisible(slotId);
+    }
+
+    // ===============================================================
+    // LOD Node Traversal
+    // ===============================================================
+
+    /** Whether the GPU LOD octree path is active this run. */
+    public boolean isLodActive() {
+        ensureLive();
+        return backend.isLodActive();
+    }
+
+    /** Uploads the CPU node mirror into the current frame's LOD node buffer. */
+    public void syncLodNodes(ByteBuffer nodeMirror, int nodeCount) {
+        ensureLive();
+        backend.syncLodNodes(nodeMirror, nodeCount);
+    }
+
+    /** Writes one geometry's draw parameters into the current frame's LOD draw-params table. */
+    public void setLodDrawParams(int geometryId, int indexCount, int firstIndex, int vertexOffset) {
+        ensureLive();
+        backend.setLodDrawParams(geometryId, indexCount, firstIndex, vertexOffset);
+    }
+
+    /** Clears a geometry's LOD draw params so a freed arena slot never draws. */
+    public void clearLodDrawParams(int geometryId) {
+        ensureLive();
+        backend.clearLodDrawParams(geometryId);
+    }
+
+    /** Stages the LOD traversal's first frontier (top root node ids) for the current frame. */
+    public void seedLodTraversal(int[] rootNodeIds, int count) {
+        ensureLive();
+        backend.seedLodTraversal(rootNodeIds, count);
+    }
+
+    /** A one-line snapshot of the last frame's LOD traversal counts. */
+    public String lodStats() {
+        ensureLive();
+        return backend.lodStats();
+    }
+
+    /**
+     * Activates a shader pack, streaming and validating every stage it names. Packs resolve
+     * through the addon resource manager, so calling this after an addon reload rebinds the
+     * pipeline to the overriding pack — the mechanism behind shader hot-swap.
      */
     public void useShaderPack(ShaderPack pack) {
         ensureLive();
@@ -188,11 +251,8 @@ public final class HeliosRenderEngine {
     /**
      * Renders one deferred frame, invoking {@code submitter} to collect geometry.
      *
-     * @param camera       the camera view for this frame.
-     * @param lighting     the scene lighting for this frame.
      * @param deltaSeconds wall-clock seconds since the previous frame.
      * @param partialTicks fixed-tick interpolation factor in {@code [0,1]}.
-     * @param submitter    the callback that enqueues visible geometry.
      */
     public void renderFrame(Camera camera,
                             SceneLighting lighting,
@@ -203,17 +263,22 @@ public final class HeliosRenderEngine {
         backend.renderFrame(camera, lighting, deltaSeconds, partialTicks, submitter);
     }
 
-    /**
-     * Pumps the surface's platform event queue. Call once per frame.
-     */
+    /** Pumps the surface's platform event queue. Call once per frame. */
     public void pollEvents() {
         ensureLive();
         window.pollEvents();
     }
 
     /**
-     * @return {@code true} once the surface has been asked to close.
+     * Brings the window to the front and gives it input focus. Call once after
+     * initialisation completes and before the frame loop begins.
      */
+    public void focusWindow() {
+        ensureLive();
+        window.focus();
+    }
+
+    /** Whether the surface has been asked to close. */
     public boolean shouldClose() {
         return window.shouldClose();
     }
@@ -223,61 +288,64 @@ public final class HeliosRenderEngine {
     // ===============================================================
 
     /**
-     * Blocks until all GPU work is complete. Call before a hot-swap reload that
-     * re-streams addon assets in use by in-flight frames.
+     * Blocks until all GPU work is complete. Call before a hot-swap reload that re-streams
+     * addon assets in-flight frames are using.
      */
     public void waitIdle() {
         ensureLive();
         backend.waitIdle();
     }
 
-    /**
-     * Tears down the backend and surface, releasing every GPU and window
-     * resource. Idempotent.
-     */
+    /** Tears down the backend and surface, releasing every GPU and window resource. */
     public void shutdown() {
         if (shutdown) {
             return;
         }
         backend.shutdown();
         shutdown = true;
-        LOG.status("Shutdown", "Helios render engine shut down");
+        LOG.info("Helios render engine shut down");
     }
 
-    /**
-     * @return the configuration this engine was created with.
-     */
     public RenderEngineConfig config() {
         return config;
     }
 
     /**
-     * Returns the native GLFW window handle backing the render surface, for
-     * subsystems that attach their own window callbacks (such as the input
-     * system). Zero if the surface has no native window.
-     *
-     * @return the GLFW window handle.
+     * The native GLFW window handle behind the render surface, for subsystems attaching
+     * their own window callbacks. Zero if the surface has no native window.
      */
     public long windowHandle() {
         return window.nativeWindowHandle();
     }
 
     /**
-     * Returns the native GLFW window handle backing the render surface, for
-     * subsystems that attach their own window callbacks (such as the input
-     * system). Zero if the surface has no native window.
-     *
-     * @return the GLFW window handle.
+     * Submits screen-space UI geometry to draw as an overlay in the next frame, or
+     * {@code null} to draw none. A dedicated orthographic pass draws it over the presented
+     * image; it never touches the deferred pipeline.
      */
-    /**
-     * Submits screen-space UI geometry to draw as an overlay in the next frame.
-     * The UI is drawn by a dedicated orthographic pass on top of the presented
-     * image — it never touches the 3-D deferred pipeline.
-     *
-     * @param uiData the UI geometry, or {@code null} to draw nothing.
-     */
-    public void submitUi(engine.helios.rendering.rendering.frame.UiDrawData uiData) {
+    public void submitUi(UiDrawData uiData) {
         backend.submitUi(uiData);
+    }
+
+    /**
+     * Selects V-Synced or non-V-Synced presentation, rebuilding the swapchain if the mode
+     * changes. Main loop thread only.
+     */
+    public void setVsync(boolean vsync) {
+        ensureLive();
+        backend.setVsync(vsync);
+    }
+
+    /** Enables or disables the debug chunk-geometry wireframe overlay. */
+    public void setWireframe(boolean wireframe) {
+        ensureLive();
+        backend.setWireframe(wireframe);
+    }
+
+    /** Whether the debug wireframe overlay is enabled. */
+    public boolean isWireframe() {
+        ensureLive();
+        return backend.isWireframe();
     }
 
     public RenderSurface renderSurface() {
@@ -285,12 +353,9 @@ public final class HeliosRenderEngine {
     }
 
     /**
-     * Resolves a texture identifier to its bindless slot, loading it from the
-     * addon virtual filesystem on first request. A missing or undecodable texture
-     * resolves to the shared missing-texture slot.
-     *
-     * @param textureId the texture identifier.
-     * @return the bindless slot to store in a material record.
+     * Resolves a texture identifier to the bindless slot a material record stores, loading
+     * it from the addon virtual filesystem on first request. A missing or undecodable
+     * texture resolves to the shared missing-texture slot.
      */
     public int resolveTexture(Identifier textureId) {
         ensureLive();
@@ -298,11 +363,8 @@ public final class HeliosRenderEngine {
     }
 
     /**
-     * Uploads baked material records into the global material storage buffer the
-     * geometry pass indexes per vertex.
-     *
-     * @param packed the packed material records (48 bytes each).
-     * @param count  the number of records.
+     * Uploads {@code count} baked material records, 48 bytes each, into the global storage
+     * buffer the geometry pass indexes per vertex.
      */
     public void uploadMaterials(ByteBuffer packed, int count) {
         ensureLive();
@@ -312,7 +374,7 @@ public final class HeliosRenderEngine {
     private void ensureLive() {
         if (shutdown) {
             throw new RenderInitException(
-                    "[Engine] - Error - Render engine has been shut down and cannot be reused");
+                    "Render engine has been shut down and cannot be reused");
         }
     }
 }

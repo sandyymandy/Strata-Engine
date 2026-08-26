@@ -1,0 +1,9 @@
+{
+  "format_version": 1,
+  "materials": {
+    "all": {
+      "albedo": "stratatest:textures/blocks/versioned",
+      "roughness": 0.5
+    }
+  }
+}

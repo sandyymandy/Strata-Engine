@@ -53,8 +53,8 @@ final class BindlessTextureTable {
     /**
      * The virtual filesystem root assets resolve under. Texture identifiers carry
      * their own {@code textures/blocks/...} path, so the base root is the common
-     * {@code assets} directory: an identifier {@code strata:textures/blocks/stone}
-     * resolves to {@code assets/strata/textures/blocks/stone.png}.
+     * {@code assets} directory: an identifier {@code strata:textures/blocks/stone/all}
+     * resolves to {@code assets/strata/textures/blocks/stone/all.png}.
      */
     private static final String ASSET_ROOT = "assets";
 
@@ -87,7 +87,7 @@ final class BindlessTextureTable {
         allocateDescriptorSet();
         registerMissingTexture();
 
-        LOG.status("Init", "Bindless texture table ready ({} slots)", MAX_TEXTURES);
+        LOG.info("Bindless texture table ready ({} slots)", MAX_TEXTURES);
     }
 
     // ===============================================================
@@ -205,7 +205,7 @@ final class BindlessTextureTable {
 
         byte[] png = loadPng(textureId);
         if (png == null) {
-            LOG.status("Missing", "No texture for {}; using missing-texture", textureId);
+            LOG.info("No texture for {}; using missing-texture", textureId);
             slotByIdentifier.put(textureId, MISSING_TEXTURE_SLOT);
             return MISSING_TEXTURE_SLOT;
         }
@@ -215,10 +215,10 @@ final class BindlessTextureTable {
             int slot = allocateSlot(texture);
             writeDescriptor(slot, texture);
             slotByIdentifier.put(textureId, slot);
-            LOG.debug("Load", "Loaded texture {} into slot {}", textureId, slot);
+            LOG.debug("Loaded texture {} into slot {}", textureId, slot);
             return slot;
         } catch (RenderInitException e) {
-            LOG.status("Error", "Failed to decode {}: {}; using missing-texture",
+            LOG.info("Failed to decode {}: {}; using missing-texture",
                     textureId, e.getMessage());
             slotByIdentifier.put(textureId, MISSING_TEXTURE_SLOT);
             return MISSING_TEXTURE_SLOT;
@@ -260,7 +260,7 @@ final class BindlessTextureTable {
     private int allocateSlot(VulkanTexture texture) {
         if (nextSlot >= MAX_TEXTURES) {
             throw new RenderInitException(
-                    "[Bindless] - Error - Exhausted the " + MAX_TEXTURES + " bindless texture slots");
+                    "Exhausted the " + MAX_TEXTURES + " bindless texture slots");
         }
         int slot = nextSlot++;
         textures[slot] = texture;
@@ -297,7 +297,7 @@ final class BindlessTextureTable {
         int slot = allocateSlot(missing);
         if (slot != MISSING_TEXTURE_SLOT) {
             throw new RenderInitException(
-                    "[Bindless] - Error - Missing-texture did not take reserved slot 0");
+                    "Missing-texture did not take reserved slot 0");
         }
         writeDescriptor(MISSING_TEXTURE_SLOT, missing);
     }
@@ -331,6 +331,6 @@ final class BindlessTextureTable {
         vkDestroyDescriptorPool(device.logical(), descriptorPool, null);
         vkDestroyDescriptorSetLayout(device.logical(), descriptorSetLayout, null);
         vkDestroySampler(device.logical(), sampler, null);
-        LOG.status("Shutdown", "Bindless texture table destroyed");
+        LOG.info("Bindless texture table destroyed");
     }
 }

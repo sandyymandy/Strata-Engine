@@ -1,10 +1,10 @@
 package engine.helios.physics.voxel;
 
-import engine.strata.core.registries.BlockRegistry;
-import engine.strata.core.util.BlockPos;
-import engine.strata.core.util.math.AABB;
-import engine.strata.core.world.World;
-import engine.strata.core.world.block.Block;
+import engine.strata.common.registries.BlockRegistry;
+import engine.strata.common.util.BlockPos;
+import engine.strata.common.util.math.AABB;
+import engine.strata.common.world.World;
+import engine.strata.common.world.block.Block;
 
 import java.util.List;
 

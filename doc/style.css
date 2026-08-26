@@ -1,0 +1,272 @@
+/* ===============================================================
+   Strata Engine documentation
+   ===============================================================
+
+   Self-contained on purpose. These pages are opened from the repo over
+   file://, where a CDN is not reachable and a build step would be one more
+   thing to run before reading a document. System fonts, one stylesheet, no
+   scripts that matter.
+   =============================================================== */
+
+:root {
+    --bg: #ffffff;
+    --bg-soft: #f6f7f9;
+    --bg-code: #f2f3f5;
+    --fg: #1c1f23;
+    --fg-soft: #5a626b;
+    --fg-faint: #868e96;
+    --rule: #e2e5e9;
+    --accent: #2f6f4f;
+    --accent-soft: #e8f2ec;
+    --warn: #8a5a00;
+    --warn-soft: #fdf3e0;
+    --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #14171a;
+        --bg-soft: #1b1f23;
+        --bg-code: #1e2328;
+        --fg: #dfe3e7;
+        --fg-soft: #a6aeb6;
+        --fg-faint: #79828b;
+        --rule: #2b3138;
+        --accent: #7fc4a0;
+        --accent-soft: #1c2a23;
+        --warn: #e0b064;
+        --warn-soft: #2a2318;
+    }
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.65;
+}
+
+/* ---- Layout ------------------------------------------------- */
+
+.shell {
+    display: flex;
+    align-items: flex-start;
+    max-width: 1180px;
+    margin: 0 auto;
+    gap: 2.5rem;
+    padding: 0 1.5rem;
+}
+
+nav.side {
+    position: sticky;
+    top: 0;
+    flex: 0 0 210px;
+    padding: 2.5rem 0;
+    max-height: 100vh;
+    overflow-y: auto;
+}
+
+nav.side .home {
+    display: block;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    color: var(--fg);
+    text-decoration: none;
+    margin-bottom: 0.35rem;
+}
+
+nav.side .tag {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--fg-faint);
+    margin-bottom: 1.4rem;
+}
+
+nav.side h4 {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--fg-faint);
+    margin: 1.5rem 0 0.5rem;
+    font-weight: 600;
+}
+
+nav.side a {
+    display: block;
+    padding: 0.16rem 0;
+    color: var(--fg-soft);
+    text-decoration: none;
+    font-size: 0.88rem;
+}
+
+nav.side a:hover { color: var(--accent); }
+nav.side a.here { color: var(--accent); font-weight: 600; }
+
+main {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 2.5rem 0 5rem;
+}
+
+@media (max-width: 860px) {
+    .shell { flex-direction: column; gap: 0; padding: 0 1.1rem; }
+    nav.side { position: static; flex: none; width: 100%; padding: 1.5rem 0 0; max-height: none; }
+    nav.side .cols { column-width: 150px; }
+    main { padding-top: 1.5rem; }
+}
+
+/* ---- Type --------------------------------------------------- */
+
+h1 {
+    font-size: 1.95rem;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    margin: 0 0 0.4rem;
+}
+
+.lede {
+    font-size: 1.06rem;
+    color: var(--fg-soft);
+    margin: 0 0 2rem;
+    max-width: 62ch;
+}
+
+h2 {
+    font-size: 1.3rem;
+    letter-spacing: -0.01em;
+    margin: 2.8rem 0 0.9rem;
+    padding-top: 1.2rem;
+    border-top: 1px solid var(--rule);
+}
+
+h3 {
+    font-size: 1.02rem;
+    margin: 1.8rem 0 0.5rem;
+}
+
+p, ul, ol { max-width: 72ch; }
+li { margin: 0.25rem 0; }
+
+a { color: var(--accent); }
+
+code {
+    font-family: var(--mono);
+    font-size: 0.86em;
+    background: var(--bg-code);
+    padding: 0.1em 0.34em;
+    border-radius: 3px;
+}
+
+pre {
+    background: var(--bg-code);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 0.9rem 1rem;
+    overflow-x: auto;
+    font-size: 0.83rem;
+    line-height: 1.55;
+}
+
+pre code { background: none; padding: 0; font-size: 1em; }
+
+/* ---- Components --------------------------------------------- */
+
+table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 1rem 0;
+    font-size: 0.9rem;
+    display: block;
+    overflow-x: auto;
+}
+
+th, td {
+    text-align: left;
+    padding: 0.5rem 0.8rem 0.5rem 0;
+    border-bottom: 1px solid var(--rule);
+    vertical-align: top;
+}
+
+th {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--fg-faint);
+    font-weight: 600;
+}
+
+.note, .caution {
+    border-left: 3px solid var(--accent);
+    background: var(--accent-soft);
+    padding: 0.7rem 1rem;
+    margin: 1.2rem 0;
+    border-radius: 0 5px 5px 0;
+    font-size: 0.92rem;
+    max-width: 72ch;
+}
+
+.caution { border-left-color: var(--warn); background: var(--warn-soft); }
+
+.note p:first-child, .caution p:first-child { margin-top: 0; }
+.note p:last-child, .caution p:last-child { margin-bottom: 0; }
+
+.pill {
+    display: inline-block;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-weight: 650;
+    padding: 0.12rem 0.5rem;
+    border-radius: 20px;
+    border: 1px solid var(--rule);
+    color: var(--fg-soft);
+    white-space: nowrap;
+}
+
+.pill.done { color: var(--accent); border-color: var(--accent); }
+.pill.wip { color: var(--warn); border-color: var(--warn); }
+
+.cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(228px, 1fr));
+    gap: 0.8rem;
+    margin: 1.2rem 0;
+    max-width: none;
+}
+
+.card {
+    display: block;
+    border: 1px solid var(--rule);
+    border-radius: 7px;
+    padding: 0.85rem 1rem;
+    text-decoration: none;
+    color: inherit;
+    background: var(--bg-soft);
+}
+
+.card:hover { border-color: var(--accent); }
+.card b { display: block; font-size: 0.95rem; margin-bottom: 0.15rem; }
+.card span { font-size: 0.82rem; color: var(--fg-soft); line-height: 1.45; }
+
+.path {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--fg-faint);
+    margin: -0.2rem 0 1.4rem;
+}
+
+footer {
+    margin-top: 4rem;
+    padding-top: 1.2rem;
+    border-top: 1px solid var(--rule);
+    font-size: 0.8rem;
+    color: var(--fg-faint);
+    max-width: 72ch;
+}

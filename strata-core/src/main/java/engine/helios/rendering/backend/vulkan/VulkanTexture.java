@@ -68,7 +68,7 @@ final class VulkanTexture {
                 pixels = STBImage.stbi_load_from_memory(encoded, pW, pH, pChannels, 4);
                 if (pixels == null) {
                     throw new RenderInitException(
-                            "[Texture] - Error - Failed to decode PNG: " + STBImage.stbi_failure_reason());
+                            "Failed to decode PNG: " + STBImage.stbi_failure_reason());
                 }
                 w = pW.get(0);
                 h = pH.get(0);

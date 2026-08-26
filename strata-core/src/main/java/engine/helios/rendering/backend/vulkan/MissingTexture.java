@@ -67,7 +67,7 @@ final class MissingTexture {
                     0L, SIZE, SIZE, 4, rgba, SIZE * 4);
             if (!ok || captured[0] == null) {
                 throw new RenderInitException(
-                        "[Texture] - Error - Failed to encode the missing-texture PNG");
+                        "Failed to encode the missing-texture PNG");
             }
         }
         return captured[0];

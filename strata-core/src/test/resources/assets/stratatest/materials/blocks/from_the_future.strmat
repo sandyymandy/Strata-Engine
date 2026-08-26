@@ -1,0 +1,9 @@
+{
+  "format_version": 9000,
+  "materials": {
+    "all": {
+      "albedo": "stratatest:textures/blocks/future",
+      "roughness": 0.5
+    }
+  }
+}

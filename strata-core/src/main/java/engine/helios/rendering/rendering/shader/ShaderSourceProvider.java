@@ -78,7 +78,7 @@ public final class ShaderSourceProvider {
     public ShaderSourceProvider(ResourceManager resources) {
         if (resources == null) {
             throw new RenderInitException(
-                    "[Shaders] - Error - ShaderSourceProvider requires a ResourceManager; "
+                    "ShaderSourceProvider requires a ResourceManager; "
                             + "the addon virtual filesystem is not yet initialized");
         }
         this.resources = resources;
@@ -122,7 +122,7 @@ public final class ShaderSourceProvider {
             byte[] bytes = stream.readAllBytes();
             if (bytes.length == 0 || (bytes.length % 4) != 0) {
                 throw new RenderInitException(
-                        "[Shaders] - Error - SPIR-V for "
+                        "SPIR-V for "
                                 + resourceId.getResourcePath(ShaderPackResolver.SHADER_ROOT)
                                 + " is empty or not a multiple of 4 bytes ("
                                 + bytes.length + "); recompile the shader pack");
@@ -131,12 +131,12 @@ public final class ShaderSourceProvider {
                     .order(ByteOrder.nativeOrder());
             buffer.put(bytes);
             buffer.flip();
-            LOG.debug("Load", "Streamed {} SPIR-V bytes for {}", bytes.length,
+            LOG.debug("Streamed {} SPIR-V bytes for {}", bytes.length,
                     resourceId.getResourcePath(ShaderPackResolver.SHADER_ROOT));
             return buffer;
         } catch (IOException e) {
             throw new RenderInitException(
-                    "[Shaders] - Error - Failed to stream shader "
+                    "Failed to stream shader "
                             + resourceId.getResourcePath(ShaderPackResolver.SHADER_ROOT), e);
         }
     }
@@ -156,7 +156,7 @@ public final class ShaderSourceProvider {
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new RenderInitException(
-                    "[Shaders] - Error - Failed to stream GLSL "
+                    "Failed to stream GLSL "
                             + resourceId.getResourcePath(ShaderPackResolver.SHADER_ROOT), e);
         }
     }
@@ -212,7 +212,7 @@ public final class ShaderSourceProvider {
         }
         if (!exists(toShaderResource(shader, stage.suffix()))) {
             throw new RenderInitException(
-                    "[Shaders] - Error - No source provides shader " + shader + " " + stage
+                    "No source provides shader " + shader + " " + stage
                             + " as either a precompiled " + SPIRV_SUFFIX + " binary or GLSL "
                             + "(checked active pack '" + activePackName() + "' and engine built-ins)");
         }
@@ -277,7 +277,7 @@ public final class ShaderSourceProvider {
             return builtin;
         }
         throw new RenderInitException(
-                "[Shaders] - Error - No source provides shader resource " + resourceId
+                "No source provides shader resource " + resourceId
                         + " (checked active pack '" + activePackName()
                         + "' and engine built-ins at classpath " + classpathPath + ")");
     }

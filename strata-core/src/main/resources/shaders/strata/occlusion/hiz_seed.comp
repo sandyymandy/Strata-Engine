@@ -1,0 +1,28 @@
+#version 450
+
+// ===============================================================
+// Hi-Z Pyramid — Seed (depth -> mip 0)
+// ===============================================================
+// Copies the full-resolution scene depth into level 0 of the Hi-Z pyramid. Mip 0
+// is the same resolution as the depth target, so each texel is a direct fetch —
+// no reduction happens here. Subsequent levels are built by hiz_reduce.comp,
+// which takes a conservative (max) 2x2 reduction so the pyramid stores, per
+// region, the farthest visible surface depth.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D depthTex;
+layout(set = 0, binding = 1, r32f) uniform writeonly image2D dstMip;
+
+layout(push_constant) uniform Push {
+    ivec2 dstSize;
+} pc;
+
+void main() {
+    ivec2 coord = ivec2(gl_GlobalInvocationID.xy);
+    if (coord.x >= pc.dstSize.x || coord.y >= pc.dstSize.y) {
+        return;
+    }
+    float depth = texelFetch(depthTex, coord, 0).r;
+    imageStore(dstMip, coord, vec4(depth, 0.0, 0.0, 0.0));
+}

@@ -65,7 +65,7 @@ final class VulkanMesh implements GpuMesh {
             this.indexMemory = ib[1];
         }
 
-        LOG.debug("Upload", "Uploaded mesh: {} verts, {} indices", vertexCount, indexCount);
+        LOG.debug("Uploaded mesh: {} verts, {} indices", vertexCount, indexCount);
     }
 
     // ===============================================================

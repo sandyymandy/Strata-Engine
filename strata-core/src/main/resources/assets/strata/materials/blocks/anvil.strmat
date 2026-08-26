@@ -1,9 +1,9 @@
 {
   "materials": {
     "all": {
-      "albedo":    "strata:textures/blocks/anvil",
+      "albedo": "strata:textures/blocks/anvil/all",
       "roughness": 0.55,
-      "metallic":  0.60
+      "metallic": 0.6
     }
   }
 }

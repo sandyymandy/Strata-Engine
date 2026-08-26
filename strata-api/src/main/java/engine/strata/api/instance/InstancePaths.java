@@ -22,22 +22,45 @@ import java.nio.file.Path;
  */
 public final class InstancePaths {
 
+    /** Instance-relative directory every world's save data lives under. */
+    private static final String SAVES_DIRECTORY = "saves";
+
+    /** Instance-relative directory engine and plugin configuration lives under. */
+    private static final String CONFIGS_DIRECTORY = "configs";
+
     private static volatile Path root;
     private static volatile Path shaderCache;
+    private static volatile Path saves;
+    private static volatile Path configs;
 
     private InstancePaths() {
     }
 
     /**
-     * Installs the resolved instance paths. Called once by the loader during boot
-     * before any plugin entrypoint that needs them runs.
+     * Installs the resolved instance paths, deriving the saves directory from the
+     * instance root. Called once by the loader during boot before any plugin
+     * entrypoint that needs them runs.
      *
      * @param root        the instance root directory.
      * @param shaderCache the directory compiled shader SPIR-V is cached under.
      */
     public static void install(Path root, Path shaderCache) {
+        install(root, shaderCache, root == null ? null : root.resolve(SAVES_DIRECTORY));
+    }
+
+    /**
+     * Installs the resolved instance paths with an explicit saves directory, for a
+     * host that keeps world data somewhere other than under the instance root.
+     *
+     * @param root        the instance root directory.
+     * @param shaderCache the directory compiled shader SPIR-V is cached under.
+     * @param saves       the directory world save folders live under.
+     */
+    public static void install(Path root, Path shaderCache, Path saves) {
         InstancePaths.root = root;
         InstancePaths.shaderCache = shaderCache;
+        InstancePaths.saves = saves;
+        InstancePaths.configs = root == null ? null : root.resolve(CONFIGS_DIRECTORY);
     }
 
     /**
@@ -56,10 +79,29 @@ public final class InstancePaths {
         return require(shaderCache, "shaderCache");
     }
 
+    /**
+     * @return the directory world save folders live under. Not created here &mdash;
+     *         the persistence layer creates a world's folder when it first opens it.
+     * @throws IllegalStateException if called before the loader installed paths.
+     */
+    public static Path saves() {
+        return require(saves, "saves");
+    }
+
+    /**
+     * @return the directory engine and plugin configuration lives under. Created by the
+     *         loader when it resolves the instance, so a config file written here lands
+     *         in a directory that already exists.
+     * @throws IllegalStateException if called before the loader installed paths.
+     */
+    public static Path configs() {
+        return require(configs, "configs");
+    }
+
     private static Path require(Path value, String name) {
         if (value == null) {
             throw new IllegalStateException(
-                    "[InstancePaths] - Error - Instance path '" + name + "' was requested before "
+                    "Instance path '" + name + "' was requested before "
                             + "the loader installed it. Paths are available only after boot begins.");
         }
         return value;

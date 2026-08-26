@@ -1,9 +1,26 @@
 // Root build.gradle — shared configuration for all subprojects
+
+/*
+ * The engine's version, declared once and derived everywhere else: strata-api
+ * generates BuildInfo from it, strata-core filters it into the base plugin's
+ * strata.plugin.json, and both jar manifests are stamped with it.
+ *
+ * It is set on the subprojects as well as here. A subproject does not inherit the
+ * root's version, so setting it only above left every module at Gradle's default of
+ * "unspecified" - which is what both jar manifests carried, and therefore what
+ * WorldData recorded into every save as the engine build that wrote it.
+ *
+ * This is the only place to edit for a version bump. A third-party addon declares its
+ * own version in its own strata.plugin.json; nothing here touches those.
+ */
 group = 'engine.strata'
 version = '0.1.0-alpha'
 
 subprojects {
     apply plugin: 'java'
+
+    group = rootProject.group
+    version = rootProject.version
 
     // Java Toolchain — target Java 25 to match the installed JVM
     java {
@@ -27,6 +44,20 @@ subprojects {
     // Produce a sources jar for every subproject
     java {
         withSourcesJar()
+    }
+
+    /*
+     * JUnit 5 for every module, declared once here.
+     *
+     * junit-platform-launcher is required on the test runtime classpath by
+     * Gradle 9; without it the executor fails with "Failed to load JUnit
+     * Platform". Declaring both centrally means a module that gains its first
+     * test class does not silently fail — before this, a module with no tests
+     * had a passing no-op test task that broke the moment a test was added.
+     */
+    dependencies {
+        testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     }
 
     test {

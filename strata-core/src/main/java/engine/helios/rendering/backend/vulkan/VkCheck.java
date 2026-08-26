@@ -35,7 +35,7 @@ final class VkCheck {
     static void check(int result, String context) {
         if (result != VK_SUCCESS) {
             throw new RenderInitException(
-                    "[Vulkan] - Error - " + context + " (VkResult=" + result
+                    context + " (VkResult=" + result
                             + ", " + describe(result) + ")");
         }
     }

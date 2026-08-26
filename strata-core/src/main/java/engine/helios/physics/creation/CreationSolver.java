@@ -2,7 +2,7 @@ package engine.helios.physics.creation;
 
 import engine.helios.physics.core.PhysicsConfig;
 import engine.helios.physics.voxel.BlockShapeCache;
-import engine.strata.core.util.math.AABB;
+import engine.strata.common.util.math.AABB;
 
 import java.util.List;
 

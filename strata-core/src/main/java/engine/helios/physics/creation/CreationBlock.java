@@ -1,8 +1,8 @@
 package engine.helios.physics.creation;
 
-import engine.strata.core.util.BlockPos;
-import engine.strata.core.util.math.AABB;
-import engine.strata.core.world.block.Block;
+import engine.strata.common.util.BlockPos;
+import engine.strata.common.util.math.AABB;
+import engine.strata.common.world.block.Block;
 
 import java.util.List;
 

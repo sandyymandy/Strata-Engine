@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entities &amp; animation — Strata Engine</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="shell">
+
+<nav class="side">
+    <a class="home" href="../index.html">Strata Engine</a>
+    <span class="tag">Engine documentation</span>
+    <div class="cols">
+        <h4>Start here</h4>
+        <a href="../index.html">Overview</a>
+        <a href="addons.html">API &amp; addons</a>
+
+        <h4>Systems</h4>
+        <a href="rendering.html">Helios renderer</a>
+        <a href="world.html">World &amp; blocks</a>
+        <a href="physics.html">Physics</a>
+        <a class="here" href="entities.html">Entities &amp; animation</a>
+        <a href="networking.html">Networking</a>
+        <a href="data.html">Data-driven content</a>
+        <a href="versioning.html">Versioning</a>
+        <a href="toolkit.html">Blockbench toolkit</a>
+    </div>
+</nav>
+
+<main>
+
+<h1>Entities &amp; animation</h1>
+<p class="path">engine.strata.client.render.entity &middot; engine.strata.common.entity.anim</p>
+<p class="lede">Loading an authored model, flattening its two bone hierarchies into one
+skeleton, posing that skeleton from clips and procedural corrections, and drawing the
+result. The decision half runs headless; only the drawing needs a device.</p>
+
+<h2>The pipeline, end to end</h2>
+
+<pre><code>player.strentity ──▶ StrEntityReader ──▶ RawModel ──▶ ModelBaker ──▶ EntityModel
+player.strskin   ──▶ StrSkinReader   ──▶ EntitySkin ──┘                 └── Skeleton
+player.stranim   ──▶ StrAnimReader   ──▶ RawAnimation ──▶ AnimationClip ─┐
+player.stranimgraph ─▶ AnimationGraphLoader ─▶ AnimationGraph ───────────┴─▶ GraphBinding
+
+                                   per entity, per frame
+   GraphEvaluator ──▶ playback ──▶ GraphPlayer ──▶ Pose ──▶ EntityRenderStage ──▶ DrawList</code></pre>
+
+<p>Three files find each other by name; none of them names the others.</p>
+
+<table>
+<tr><th>Asked for</th><th>Resolves to</th></tr>
+<tr><td><code>strata:models/entities/player</code></td><td>the model itself, <code>.strentity</code></td></tr>
+<tr><td></td><td><code>strata:materials/entities/player.strskin</code></td></tr>
+<tr><td></td><td><code>strata:animations/entities/player.stranim</code></td></tr>
+<tr><td></td><td><code>strata:animations/entities/player.stranimgraph</code></td></tr>
+</table>
+
+<p>A model that names its own skin cannot be renamed and can never wear a second one,
+so it names nothing. Missing companions are not errors: a crate has no clips.</p>
+
+<h2>Skeletons</h2>
+
+<p>A model carries <b>two</b> bone hierarchies and both survive into the runtime,
+because they describe different things.</p>
+
+<table>
+<tr><th></th><th>Group bone</th><th>Armature bone</th></tr>
+<tr><td>Geometry binds by</td><td>ownership</td><td>per-vertex weights (up to four)</td></tr>
+<tr><td>Typical use</td><td>the rig: limbs, head, torso</td><td>hair, cloth, fine deformation</td></tr>
+<tr><td>Inverse bind</td><td>identity</td><td>inverse of its rest world matrix</td></tr>
+<tr><td>Pivot is</td><td>absolute model space</td><td>an offset from its parent bone</td></tr>
+</table>
+
+<div class="caution">
+<p><b>The two pivots are not in the same space.</b> A group bone composes as
+<code>T(pivot)&middot;R&middot;T(-pivot)</code>; an armature bone as
+<code>T(head)&middot;R</code>, with no trailing term, because the head offset already
+places it and its inverse bind is what takes the mesh out of bind pose. Both are the
+identity at rest, so reading an armature head as a model-space point looks correct until
+a clip drives the bone.</p>
+</div>
+
+<p><b>Never carry an authored vertex with a raw world matrix.</b> What a vertex wants is
+<code>Pose.skinningMatrix</code> — <code>world &times; inverseBind</code> — whether it is
+blended in a shader or drawn through one bone. A mesh weighted entirely to a single
+armature bone counts as rigid and is drawn through one matrix, so it needs the product
+just as much.</p>
+
+<p><code>Skeleton.from</code> flattens both into one array, parents before children, so
+posing is a single forward walk with no recursion. Group bones keep their original
+indices; each armature's bones are appended as a block.</p>
+
+<div class="caution">
+<p><b>Both kinds may hold a bone of the same name</b>, legitimately. Anything targeting
+a bone therefore has to say which kind it means, which is why an animation channel
+carries a target kind.</p>
+</div>
+
+<h3>Conventions you have to know</h3>
+
+<ul>
+    <li><b>32 model units to the block</b>, converted exactly once at bake.</li>
+    <li><b>Euler order is ZYX.</b> Blockbench's <code>euler_order</code> defaults to it
+        and the entity format does not override it.</li>
+    <li><b>Yaw is clockwise from north, pitch positive downwards</b> — so both are
+        negated wherever they become a rotation about <code>+Y</code> or <code>+X</code>.</li>
+    <li><b>Bones are targeted by name.</b> A model missing one is a no-op and a log
+        line, not an error.</li>
+</ul>
+
+<h2>Pose</h2>
+
+<p>A <code>Pose</code> is one entity's skeleton for one frame: <b>nine floats per
+bone</b>, interleaved, in the units the tree walk wants.</p>
+
+<table>
+<tr><th>Channel</th><th>Offset</th><th>Units</th><th>Rest value</th></tr>
+<tr><td>Rotation</td><td><code>Skeleton.ROTATION</code></td><td>radians</td><td>0</td></tr>
+<tr><td>Translation</td><td><code>Skeleton.TRANSLATION</code></td><td>blocks</td><td>0</td></tr>
+<tr><td>Scale</td><td><code>Skeleton.SCALE</code></td><td>delta from one</td><td>0</td></tr>
+</table>
+
+<p>Scale is stored as a <em>delta</em> so that zero means "unchanged" for all nine
+alike, which is what makes clearing a pose a single zero-fill. That is also
+Blockbench's own representation: it composes a scale contribution as
+<code>1 + (value - 1) &times; multiplier</code>.</p>
+
+<p><b>Every write is additive</b>, so contributors compose rather than overwrite, and
+who wins an argument is decided purely by arrival order.</p>
+
+<pre><code>Pose pose = new Pose(skeleton);
+pose.reset();
+
+pose.rotate(bone, pitch, yaw, roll);   // degrees, for human-facing callers
+pose.translate(bone, x, y, z);         // blocks
+pose.scale(bone, 1.5f, 1.5f, 1.5f);    // factors, where 1 leaves it alone
+
+// The primitive a clip player uses: values already in the buffer's own units.
+pose.add(bone, Skeleton.ROTATION, rx, ry, rz);
+
+pose.update();                          // one forward walk into world matrices
+Matrix4f m = pose.matrix(bone);</code></pre>
+
+<h3>The order is the design</h3>
+
+<p>Per frame, per entity, the stage does exactly this:</p>
+
+<ol>
+    <li><code>pose.reset()</code> — back to the authored rest pose</li>
+    <li><b>the state machine's layers</b>, base first, each masked layer after</li>
+    <li><b>procedural corrections</b> — head-look, and later aim and foot planting</li>
+    <li><code>pose.update()</code> — the tree walk</li>
+</ol>
+
+<p>Corrections run <em>after</em> clips because they are corrections to a clip's result,
+not competitors with it. A head-look applied first would be overwritten by the clip's
+own head channel.</p>
+
+<h2>Clips</h2>
+
+<p><code>.stranim</code> is a binary clip file. A clip holds channels; a channel is one
+property of one bone over time.</p>
+
+<pre><code>ClipLibrary clips = new ClipLibrary();
+Map&lt;String, AnimationClip&gt; byName = clips.load(modelId, skeleton);
+AnimationClip walk = clips.clip(modelId, skeleton, "walk");</code></pre>
+
+<p>The bake resolves everything a sample would otherwise redo: bone names become
+indices, degrees become radians, model units become blocks, absolute scale becomes a
+delta, and keyframes are put in time order.</p>
+
+<h3>Interpolation</h3>
+
+<p>All four of Blockbench's modes, and the mode lives on <b>each keyframe</b> rather
+than on the channel — a channel may legitimately mix a stepped hold into an eased
+curve. The channel-level byte is a hint for the uniform case.</p>
+
+<table>
+<tr><th>Mode</th><th>Behaviour</th></tr>
+<tr><td>Step</td><td>Holds until the next keyframe is reached.</td></tr>
+<tr><td>Linear</td><td>Straight line between the two values.</td></tr>
+<tr><td>Catmull-Rom</td><td>Spline through the surrounding keyframes.</td></tr>
+<tr><td>Bezier</td><td>Cubic, shaped by per-axis handles on both keyframes.</td></tr>
+</table>
+
+<p>Which curve a segment takes is decided by <em>both</em> its ends, in Blockbench's
+own order: linear only when the left key is linear and the right is linear or stepped,
+then Catmull-Rom if either end asks, then bezier.</p>
+
+<div class="note">
+<p><b>Rotation stays Euler all the way through.</b> A bezier keyframe carries a separate
+pair of handles per axis, so a rotation channel is three independent scalar curves —
+there is no orientation to slerp, and converting would have to discard the handles.
+Blockbench interpolates component-wise too, and its viewport is the only preview a clip
+is ever authored against.</p>
+</div>
+
+<h3>Sampling</h3>
+
+<p>Each channel keeps a cursor: playback is overwhelmingly sequential, so it walks
+forward from where it last was and falls back to a binary search only when time moves
+backwards — which happens when a clip loops or somebody scrubs.</p>
+
+<p>The cursor belongs to the <em>playback</em>, not the channel, because three hundred
+characters share one clip.</p>
+
+<h2>The state machine</h2>
+
+<p>Nothing calls <code>play()</code>. Gameplay sets parameters; a graph decides states.
+That inversion is what lets one graph run on the server and the client and reach the
+same answer.</p>
+
+<p>The graph lives in <code>common</code> and names clips and bones <b>by string
+only</b> — it cannot see a keyframe, and the build enforces that.</p>
+
+<h3>Authoring a graph</h3>
+
+<pre><code>{
+  "format_version": 1,
+  "parameters": {
+    "speed":    { "type": "float", "default": 0.0 },
+    "grounded": { "type": "bool",  "default": true },
+    "attack":   { "type": "trigger" }
+  },
+  "layers": [
+    {
+      "name": "base",
+      "initial": "idle",
+      "states": {
+        "idle":  { "clip": "idle", "loop": "loop", "derived": true },
+        "walk":  { "clip": "walk", "loop": "loop", "derived": true },
+        "swing": { "clip": "attack", "loop": "once", "duration": 0.8 }
+      },
+      "transitions": [
+        { "from": "*", "to": "swing", "when": [{"attack": "triggered"}],
+          "crossfade": 0.1, "interrupt": true },
+        { "from": "swing", "to": "idle", "exit_time": 1.0, "crossfade": 0.2 },
+        { "from": "idle", "to": "walk", "when": [{"speed": "&gt; 0.6"}], "crossfade": 0.25 },
+        { "from": "walk", "to": "idle", "when": [{"speed": "&lt; 0.4"}], "crossfade": 0.3 }
+      ]
+    }
+  ]
+}</code></pre>
+
+<table>
+<tr><th>Field</th><th>Meaning</th></tr>
+<tr><td><code>from: "*"</code></td><td>Leaves any state. "An attack interrupts whatever you were doing."</td></tr>
+<tr><td><code>when</code></td><td>All must pass. Forms: <code>"&gt; n"</code>, <code>"&lt; n"</code>, <code>"true"</code>, <code>"false"</code>, <code>"triggered"</code>.</td></tr>
+<tr><td><code>crossfade</code></td><td>Seconds the outgoing state keeps contributing.</td></tr>
+<tr><td><code>exit_time</code></td><td>Fraction of the state's <code>duration</code> before it may fire. <code>1.0</code> means "once finished".</td></tr>
+<tr><td><code>interrupt</code></td><td>May fire while a crossfade is already running.</td></tr>
+<tr><td><code>mask</code></td><td>Per layer. Bone names; descendants included unless <code>mask_descendants: false</code>.</td></tr>
+<tr><td><code>derived</code></td><td>The client can work this state out for itself, so it need never be replicated.</td></tr>
+</table>
+
+<div class="caution">
+<p><b>Two ordering rules that bite.</b> Transitions are tried <em>in declaration
+order</em> and the first whose conditions pass wins — that is how a graph says "an
+attack beats a stumble". And a transition without <code>interrupt</code> cannot fire
+while a crossfade runs, so a long crossfade is a commitment: the state cannot change
+until it finishes.</p>
+</div>
+
+<h3>Parameters</h3>
+
+<table>
+<tr><th>Kind</th><th>Behaviour</th></tr>
+<tr><td><code>float</code></td><td>A level. Whatever it was last set to.</td></tr>
+<tr><td><code>bool</code></td><td>A level that is true or false.</td></tr>
+<tr><td><code>trigger</code></td><td>An <b>edge</b>, consumed by the first transition that fires on it, then cleared.</td></tr>
+</table>
+
+<p>A trigger is not a boolean because a boolean has to be lowered again, and whichever
+tick that is forgotten the transition fires twice. It is consumed by the transition
+that <em>fires</em>, not by every one that tested it.</p>
+
+<pre><code>GraphPlayer player = new GraphPlayer(binding);
+
+player.parameters().setFloat("speed", 4.2f);
+player.parameters().setBoolean("grounded", false);
+player.parameters().trigger("attack");
+
+player.tick(serverTick.tick());              // decide
+player.poseInto(pose, serverTick.partial()); // and write what that produces</code></pre>
+
+<h3>Blend spaces</h3>
+
+<p>A blend space is a <em>state</em>, so transitions treat it like any other. It mixes
+clips continuously by one or two parameters — idle to walk to run driven by speed.</p>
+
+<pre><code>"move": {
+  "blend": {
+    "parameter": "speed",
+    "points": [
+      { "at": 0.0, "clip": "idle" },
+      { "at": 2.0, "clip": "walk" },
+      { "at": 5.5, "clip": "run"  }
+    ]
+  },
+  "loop": "loop"
+}</code></pre>
+
+<p>One dimension is exact — the two points either side, weighted by where between them
+the parameter falls. Two dimensions use inverse square distance, which is an
+approximation chosen because it is one an author can predict: triangulating would give
+exact weights over a triangulation nobody authored and cannot see.</p>
+
+<p><b>Clips are sampled by phase, not by absolute time.</b> A one-second walk and a
+half-second run read at the same moment drift out of step and the character appears to
+lose their footing, so each is read at the same fraction of its own length.</p>
+
+<h2>Drawing</h2>
+
+<p><code>EntityRenderStage</code> is registered into the <code>ENTITIES_OPAQUE</code>
+pipeline phase and is deliberately thin. Every decision about <em>what</em> is drawn
+belongs to <code>EntitySelection</code>, which is plain arithmetic and tested with no
+device.</p>
+
+<pre><code>EntitySelection.select(view, volume, thirdPerson, partialTicks)
+    → List&lt;EntityDrawRequest&gt;      // id, asset, interpolated position, yaw, head angles</code></pre>
+
+<p>Entities reach the stage through <code>EntityRenderView</code>, so positions arrive
+already interpolated and the renderer never asks an entity where it is.</p>
+
+<h3>Locomotion is measured, not received</h3>
+
+<p><code>MovementParameters</code> differences the same interpolated positions the
+renderer was about to draw at, and writes <code>speed</code> and <code>grounded</code>.
+A client already receives every entity's position every tick, so replicating a
+<code>walk</code> state id would be sending a number twice.</p>
+
+<p>The speed is smoothed — frame-rate independently, by raising the factor to the
+elapsed time — because differencing per-frame positions jitters by several percent even
+at a constant walk, and a threshold driven from the raw value would flicker.</p>
+
+<h2>Skinning</h2>
+
+<p>A part whose vertices all name one bone is <b>rigid</b>: it is drawn through that
+bone's posed matrix, which is what makes a head turn, and whole limbs and hair strands
+painted to a single bone go this way. A part genuinely blended across several bones has
+no single matrix, and is deformed in the vertex shader instead.</p>
+
+<table>
+<tr><th></th><th>Rigid part</th><th>Skinned part</th></tr>
+<tr><td>Vertex layout</td><td><code>VertexLayout</code>, 36 bytes</td>
+    <td><code>SkinnedVertexLayout</code>, 44 bytes</td></tr>
+<tr><td>Carried by</td><td>a push-constant model matrix</td>
+    <td>a run of bone-palette slots</td></tr>
+<tr><td>Pipeline</td><td><code>geometry.vert</code></td>
+    <td><code>geometry_skinned.vert</code>, plus set 3</td></tr>
+</table>
+
+<p>The <b>bone palette</b> is one host-mapped storage buffer per frame in flight. Each
+entity reserves a run of slots and writes <code>pose &times; inverseBind</code> for every
+bone; the run's base travels with the draw, so two characters wearing one rig hold
+different poses in the same frame. A slot is 48 bytes — a <code>mat3x4</code>, three
+<code>vec4</code> columns holding the transform's first three rows, since the fourth row
+of an affine transform is always <code>(0,0,0,1)</code>.</p>
+
+<div class="caution">
+<p><b>It is <code>mat3x4</code> and not <code>mat4x3</code>.</b> They describe the same
+transform, but std430 pads a <code>mat4x3</code>'s four <code>vec3</code> columns to
+sixteen bytes each and costs 64. Storing rows is what makes a slot 48.</p>
+</div>
+
+<p>Both layouts upload through the same path: a mesh is an opaque byte buffer and the
+stride lives in the pipeline's vertex input state, so nothing between the baker and the
+GPU needs to know which one a part used.</p>
+
+<h2>Known limitations</h2>
+
+<table>
+<tr><th>Limitation</th><th>Consequence</th></tr>
+<tr>
+    <td><b>One draw call per part.</b></td>
+    <td>Thirty-seven for the player. This is what makes bones movable at all, and it
+        is the number that will not scale to three hundred entities.</td>
+</tr>
+<tr>
+    <td><b>The palette holds 16,384 bones per frame.</b></td>
+    <td>768 KB, above the 300 entities at 60 bones the batched path is budgeted for.
+        An entity that would overrun it draws in bind pose and is reported once.</td>
+</tr>
+<tr>
+    <td><b>Discrete states are not replicated.</b></td>
+    <td>Locomotion is derived, so it works; an attack triggered on the server does not
+        yet reach other clients.</td>
+</tr>
+<tr>
+    <td><b>One shipped part is genuinely weighted.</b></td>
+    <td>The player rig is mostly rigid group bones, so the blending path has one real
+        asset behind it and is otherwise exercised by fixtures.</td>
+</tr>
+<tr>
+    <td><b><code>ClipPlayer</code> is unused by the stage.</b></td>
+    <td>A playhead over one clip with no graph. Kept for the cutscene director, which
+        needs exactly that shape.</td>
+</tr>
+</table>
+
+<footer>
+Design rationale, alternatives considered and the running progress log live in
+<code>AI info/StrataEngine_Entity_Render_Architecture.md</code>.
+</footer>
+
+</main>
+</div>
+</body>
+</html>

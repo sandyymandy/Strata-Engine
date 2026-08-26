@@ -7,6 +7,7 @@
     <option name="ADDITIONAL_OPTIONS_OVERRIDE">
       <module name="strata-engine.strata-api" options="-parameters" />
       <module name="strata-engine.strata-api.main" options="-parameters" />
+      <module name="strata-engine.strata-api.mixinProbe" options="-parameters" />
       <module name="strata-engine.strata-api.test" options="-parameters" />
       <module name="strata-engine.strata-core" options="-parameters" />
       <module name="strata-engine.strata-core.main" options="-parameters" />

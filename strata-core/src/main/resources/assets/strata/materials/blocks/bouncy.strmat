@@ -1,9 +1,9 @@
 {
   "materials": {
     "all": {
-      "albedo":    "strata:textures/blocks/bouncy",
+      "albedo": "strata:textures/blocks/bouncy/all",
       "roughness": 0.78,
-      "metallic":  0.0
+      "metallic": 0.0
     }
   }
 }

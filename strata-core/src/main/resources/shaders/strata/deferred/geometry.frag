@@ -24,8 +24,8 @@ struct Material {
     int roughnessTex;
     float roughnessValue;
     int normalTex;
-    int aoTex;
-    float aoValue;
+    int heightTex;
+    float heightPad;
     int emissiveTex;
     float emissiveValue;
     float pad0;
@@ -62,8 +62,15 @@ void main() {
 
     float metallic = channel(m.metallicTex, m.metallicValue, inUv);
     float roughness = channel(m.roughnessTex, m.roughnessValue, inUv);
-    float ao = channel(m.aoTex, m.aoValue, inUv);
     float emissive = channel(m.emissiveTex, m.emissiveValue, inUv);
+
+    /*
+     * Materials no longer author ambient occlusion; m.heightTex holds a surface
+     * displacement map in its place and nothing samples it yet. The G-buffer keeps
+     * its occlusion channel, written fully unoccluded, so lighting is unchanged and
+     * generated occlusion can be written here later without touching the layout.
+     */
+    float ao = 1.0;
 
     vec3 n = normalize(inNormal);
     if (m.normalTex >= 0) {

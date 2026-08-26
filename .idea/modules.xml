@@ -2,8 +2,11 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/.idea/modules/strata-loader/strata-engine.strata-loader.main.iml" filepath="$PROJECT_DIR$/.idea/modules/strata-loader/strata-engine.strata-loader.main.iml" />
-      <module fileurl="file://$PROJECT_DIR$/.idea/modules/strata-loader/strata-engine.strata-loader.test.iml" filepath="$PROJECT_DIR$/.idea/modules/strata-loader/strata-engine.strata-loader.test.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/strata-api/strata-engine.strata-api.main.iml" filepath="$PROJECT_DIR$/.idea/modules/strata-api/strata-engine.strata-api.main.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/strata-api/strata-engine.strata-api.mixinProbe.iml" filepath="$PROJECT_DIR$/.idea/modules/strata-api/strata-engine.strata-api.mixinProbe.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/strata-api/strata-engine.strata-api.test.iml" filepath="$PROJECT_DIR$/.idea/modules/strata-api/strata-engine.strata-api.test.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/strata-core/strata-engine.strata-core.main.iml" filepath="$PROJECT_DIR$/.idea/modules/strata-core/strata-engine.strata-core.main.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/strata-core/strata-engine.strata-core.test.iml" filepath="$PROJECT_DIR$/.idea/modules/strata-core/strata-engine.strata-core.test.iml" />
     </modules>
   </component>
 </project>

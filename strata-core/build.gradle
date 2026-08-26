@@ -1,7 +1,7 @@
 // strata-core/build.gradle
 // strata-core is the concrete implementation layer that builds on top of
 // strata-api. It houses the heavyweight engine systems — most notably the
-// Helios deferred PBR render engine — keeping strata-loader entirely
+// Helios deferred PBR render engine — keeping the loader entirely
 // decoupled from graphics logic. All Vulkan/GLFW access is confined to the
 // engine.helios package; nothing here leaks a Vk* or GLFW type to callers.
 plugins {
@@ -38,6 +38,13 @@ dependencies {
     // strata-core implements the strata-api contract
     api project(':strata-api')
 
+    /*
+     * Mixin, for the engine's own mixin only, and compileOnly because the loader
+     * supplies it at runtime. strata-api deliberately keeps Mixin off its consumers'
+     * compile classpath, so an addon declaring mixins does exactly this too.
+     */
+    compileOnly 'org.spongepowered:mixin:0.8.5'
+
     // ===============================================================
     // LWJGL — Vulkan device, GLFW windowing, STB image decode
     // ===============================================================
@@ -70,28 +77,58 @@ dependencies {
     // Gson — parses block model JSON assets in BlockModelLoader.
     implementation 'com.google.code.gson:gson:2.10.1'
 
+    // ===============================================================
+    // Zstd — chunk payload compression for the region file format
+    // ===============================================================
+    // The only compressor for chunk payloads. Region writing is a hot path and
+    // Zstd is roughly three times faster than Deflate for about thirty percent
+    // better ratio, so carrying a second codec bought nothing but two encoders and
+    // two sets of size characteristics to reason about.
+    //
+    // zstd-jni carries a native library it extracts and loads at class-init, and
+    // the engine loads core through KnotClassLoader, a custom URLClassLoader, which
+    // is where native loading is fragile. The codec is therefore reached only
+    // through PayloadCodec, which probes it once and reports a failed load when a
+    // world is opened rather than letting the first save fail on a background
+    // thread.
+    implementation 'com.github.luben:zstd-jni:1.5.6-4'
+
     // Log4j2 runtime binding for the developer run. In a full boot the Loader
     // supplies the concrete Log4j2 core; the standalone DevLauncher needs its
     // own so logging resolves instead of falling back to the SimpleLogger.
     runtimeOnly 'org.apache.logging.log4j:log4j-core:2.22.1'
 
-    // JUnit 5 for unit tests
-    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
 }
 
 // ===============================================================
 // Base Plugin Packaging
 // ===============================================================
 /*
- * Core is no longer a standalone application. It is the built-in base plugin:
- * a library jar carrying its strata.plugin.json descriptor on the classpath,
- * loaded and driven by the loader through entrypoints. Developer launches now
- * go through ':strata-loader:runDev', which places this project on the loader's
- * runtime classpath and starts it with '--dev' — there is no main class here.
- *
- * The strata.plugin.json in src/main/resources is emitted into the jar root by
- * the standard resources processing, where the loader's classpath scan finds it.
+ * Core is the built-in base plugin: a library jar carrying its strata.plugin.json
+ * descriptor on the classpath, loaded and driven by the loader through entrypoints.
+ * There is no main class here — developer launches go through ':strata-api:runDev',
+ * which puts this project on the loader's runtime classpath and starts it with '--dev'.
  */
+/*
+ * The descriptor's version is filtered in from the project version rather than typed
+ * into the file, because this is the string plugin dependency resolution actually
+ * compares against - PluginGraph reads meta().version() from here, not BuildInfo. Two
+ * hand-maintained copies had already drifted: the engine built as 0.1.0-alpha while
+ * this file said 0.1.0, so an addon declaring ">=0.1.0" resolved against a version the
+ * engine does not build.
+ *
+ * Only the engine's own descriptor is generated this way. A third-party addon declares
+ * its version in its own strata.plugin.json, as it always has.
+ */
+processResources {
+    def engineVersion = project.version.toString()
+    inputs.property('engineVersion', engineVersion)
+    filesMatching('strata.plugin.json') {
+        filter(org.apache.tools.ant.filters.ReplaceTokens,
+                tokens: [engine_version: engineVersion])
+    }
+}
+
 jar {
     manifest {
         attributes(

@@ -1,0 +1,29 @@
+{
+  "materials": "strata:materials/blocks/flower",
+  "elements": [
+    {
+      "from": [14, 0, 0],
+      "to": [18, 24, 32],
+      "faces": {
+        "west": {
+          "texture": "#all"
+        },
+        "east": {
+          "texture": "#all"
+        }
+      }
+    },
+    {
+      "from": [0, 0, 14],
+      "to": [32, 24, 18],
+      "faces": {
+        "north": {
+          "texture": "#all"
+        },
+        "south": {
+          "texture": "#all"
+        }
+      }
+    }
+  ]
+}

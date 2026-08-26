@@ -1,9 +1,0 @@
-{
-  "materials": {
-    "all": {
-      "albedo":    "strata:textures/blocks/rough",
-      "roughness": 0.98,
-      "metallic":  0.0
-    }
-  }
-}

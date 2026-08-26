@@ -1,7 +1,7 @@
 package engine.helios.rendering.rendering.frame;
 
 import engine.helios.rendering.rendering.light.SceneLighting;
-import engine.strata.core.client.frontend.render.Camera;
+import engine.strata.client.render.Camera;
 
 // ===============================================================
 // FrameContext

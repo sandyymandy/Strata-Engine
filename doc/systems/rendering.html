@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Helios renderer — Strata Engine</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="shell">
+
+<nav class="side">
+    <a class="home" href="../index.html">Strata Engine</a>
+    <span class="tag">Engine documentation</span>
+    <div class="cols">
+        <h4>Start here</h4>
+        <a href="../index.html">Overview</a>
+        <a href="addons.html">API &amp; addons</a>
+
+        <h4>Systems</h4>
+        <a class="here" href="rendering.html">Helios renderer</a>
+        <a href="world.html">World &amp; blocks</a>
+        <a href="physics.html">Physics</a>
+        <a href="entities.html">Entities &amp; animation</a>
+        <a href="networking.html">Networking</a>
+        <a href="data.html">Data-driven content</a>
+        <a href="versioning.html">Versioning</a>
+        <a href="toolkit.html">Blockbench toolkit</a>
+    </div>
+</nav>
+
+<main>
+
+<h1>Helios renderer</h1>
+<p class="path">engine.helios.rendering</p>
+<p class="lede">A bindless deferred physically-based Vulkan 1.3 renderer. It owns the
+device, the swapchain, the G-buffer and mesh upload; it knows nothing about blocks,
+chunks or physics.</p>
+
+<h2>Three ideas</h2>
+
+<table>
+<tr><th>Idea</th><th>What it buys</th></tr>
+<tr>
+    <td><b>Bindless first</b></td>
+    <td>Every texture lives in one descriptor array and every material in one storage
+        buffer. A draw passes a small integer index rather than swapping descriptor
+        sets, which collapses state changes.</td>
+</tr>
+<tr>
+    <td><b>Deferred by default</b></td>
+    <td>Opaque geometry writes surface attributes into a G-buffer; a full-screen pass
+        then applies Cook-Torrance PBR. Lighting cost scales with resolution, not with
+        triangle count.</td>
+</tr>
+<tr>
+    <td><b>Dynamic rendering</b></td>
+    <td><code>vkCmdBeginRendering</code> directly, with no pre-baked render-pass or
+        framebuffer objects.</td>
+</tr>
+</table>
+
+<h2>The module boundary</h2>
+
+<p><b>No Vulkan or GLFW type crosses out of <code>engine.helios</code>.</b> The renderer
+exposes an engine-agnostic surface — meshes, materials, a draw list, a UI buffer — and
+the game feeds it through narrow interfaces.</p>
+
+<pre><code>engine.helios.rendering.backend.vulkan   device, swapchain, pipelines, descriptors
+engine.helios.rendering.rendering.frame  DrawList, FrameContext, UiDrawData
+engine.helios.rendering.rendering.mesh   vertex layouts, GpuMesh
+engine.helios.rendering.rendering.pbr    the shading model
+engine.helios.rendering.rendering.light  lighting data
+engine.helios.rendering.rendering.loop   EngineClock
+engine.helios.rendering.window           the surface</code></pre>
+
+<h2>The frame lifecycle</h2>
+
+<pre><code>per rendered frame:
+  1. clock.advance()                 → deltaSeconds, partialTicks
+  2. while (clock.consumeTick())     → run due fixed simulation ticks
+  3. frontEnd.beginFrame(partialTicks)
+       poll input, update camera with THIS frame's partial ticks,
+       build the UI, then masterRenderer.beginFrame():
+           chunk mesh uploads, debug mesh rebuilds
+  4. frontEnd.render(partialTicks, deltaSeconds)
+       acquire image → record 3 deferred passes + UI → submit → present</code></pre>
+
+<div class="caution">
+<p><b>Uploads happen in <code>beginFrame</code>, outside the command buffer that records
+the frame.</b> Submitting a transfer inside the frame's command buffer loses the device.
+This is why the entity stage skips a model whose meshes are not ready rather than
+loading it on the spot.</p>
+</div>
+
+<div class="note">
+<p><b>Feed the camera the current frame's partial ticks.</b> Using the previous frame's
+value makes position interpolation lag by one frame and produces visible vibration while
+moving — even though looking around stays smooth, because rotation is read directly
+rather than interpolated. Snapshot each entity's previous position at the <em>start</em>
+of its tick, before movement is applied.</p>
+</div>
+
+<h2>Two rates</h2>
+
+<p><code>EngineClock</code> separates a variable-rate render frame from a fixed-rate
+logic tick. <code>advance()</code> accumulates wall-clock time; <code>consumeTick()</code>
+drains whole fixed steps out of it, so logic runs a deterministic number of times
+regardless of frame rate. The leftover fraction is <code>partialTicks()</code>, in
+<code>[0,1)</code>, which the renderer interpolates with.</p>
+
+<p>A frame-time clamp caps the backlog after a long stall, so a debugger breakpoint does
+not produce hundreds of catch-up ticks in one frame.</p>
+
+<h2>Pipeline stages</h2>
+
+<p>The game registers stages into declared phases rather than the renderer knowing what
+exists.</p>
+
+<pre><code>renderer.pipeline().register(
+        RenderPipeline.StagePhase.ENTITIES_OPAQUE, "Entities",
+        (draws, partialTicks, deltaSeconds) -&gt;
+                entityStage.submit(draws, partialTicks, deltaSeconds));</code></pre>
+
+<table>
+<tr><th>Phase</th><th>Holds</th></tr>
+<tr><td><code>WORLD_OPAQUE</code></td><td>Chunk terrain</td></tr>
+<tr><td><code>ENTITIES_OPAQUE</code></td><td>Entities, after depth is established</td></tr>
+<tr><td><code>DEBUG</code></td><td>Wireframe overlays</td></tr>
+</table>
+
+<h2>The UI pass</h2>
+
+<p>A dedicated orthographic pass, entirely separate from the 3D pipeline, recorded inside
+the present pass after the scene is composited.</p>
+
+<div class="caution">
+<p><b>Routing screen-space text through the perspective geometry pipeline corrupts
+geometry and hangs the GPU.</b> That is the hard technical reason the UI has its own
+pass rather than a stylistic preference.</p>
+</div>
+
+<p><code>UiDrawData</code> is an engine-agnostic vertex buffer rebuilt each frame — eight
+floats per vertex, batched by texture index. <code>UiPass</code> keeps one persistently
+mapped host-visible buffer per frame in flight, so writing UI vertices is a memory copy
+with no staging transfer and no device-loss hazard.</p>
+
+<p>On top sits a small retained structure in the game module: a <code>Panel</code> renders
+itself through a <code>UiBuilder</code>, a <code>UiFont</code> turns strings into textured
+quads, and <code>UiManager</code> owns the active panel. Screens are swapped by setting a
+different panel; the debug HUD is itself just one.</p>
+
+<div class="note">
+<p><b>UI text is ASCII 32–126 only.</b> It is rasterised with STB Easy Font, and
+characters outside that range render as overlapping garbage — which is why headers use
+plain ASCII markers rather than decorative symbols.</p>
+</div>
+
+<h2>Debug rendering</h2>
+
+<p>A separate renderer draws wireframe overlays — chunk borders, region borders, physics
+collision volumes — as thin flat quads in the debug phase, toggled from the debug HUD.
+The collision overlay is revision-cached, since rebuilding that much geometry per frame
+would cost more than the thing it is diagnosing.</p>
+
+<h2>Failing</h2>
+
+<p>Every Vulkan result is checked, and initialisation errors throw immediately with
+actionable context rather than surfacing later as a corrupted frame.</p>
+
+<footer>
+The full pipeline reference — G-buffer layout, descriptor model, shading maths and the
+hard-won lessons — is in <code>AI info/Helios_Render_Engine_Architecture.pdf</code>.
+</footer>
+
+</main>
+</div>
+</body>
+</html>

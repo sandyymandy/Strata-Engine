@@ -1,0 +1,13 @@
+{
+  "id": "strata:player",
+  "format_version": 3,
+  "textures": {
+    "skin_unwrapped.png": {
+      "path": "strata:textures/entities/player/skin_unwrapped.png",
+      "width": 1024,
+      "height": 1024,
+      "translucent": true,
+      "render_priority": 1
+    }
+  }
+}

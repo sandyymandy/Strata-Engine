@@ -1,0 +1,53 @@
+{
+  "format_version": 1,
+
+  "_comment": [
+    "The player's animation logic. Gameplay sets parameters; this decides states.",
+    "Nothing in the engine names a clip directly - see section 8 of the entity",
+    "render architecture for why that inversion is the whole point.",
+    "",
+    "speed and grounded are derived: the client measures them from positions it",
+    "already receives, so no state below needs to cross the wire. Discrete states",
+    "driven by gameplay - attacking, hurt, emoting - would not be marked derived."
+  ],
+
+  "parameters": {
+    "speed":    { "type": "float", "default": 0.0 },
+    "grounded": { "type": "bool",  "default": true }
+  },
+
+  "layers": [
+    {
+      "name": "base",
+      "initial": "idle",
+
+      "states": {
+        "idle": {
+          "clip": "idle",
+          "loop": "loop",
+          "derived": true
+        },
+        "walk": {
+          "clip": "walk",
+          "loop": "loop",
+          "derived": true
+        }
+      },
+
+      "transitions": [
+        {
+          "from": "idle",
+          "to": "walk",
+          "when": [{ "speed": "> 0.6" }],
+          "crossfade": 0.25
+        },
+        {
+          "from": "walk",
+          "to": "idle",
+          "when": [{ "speed": "< 0.4" }],
+          "crossfade": 0.3
+        }
+      ]
+    }
+  ]
+}

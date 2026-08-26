@@ -1,9 +1,9 @@
 {
   "materials": {
     "all": {
-      "albedo":    "strata:textures/blocks/honey",
+      "albedo": "strata:textures/blocks/honey/all",
       "roughness": 0.92,
-      "metallic":  0.0
+      "metallic": 0.0
     }
   }
 }

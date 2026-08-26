@@ -1,8 +1,8 @@
 package engine.helios.physics;
 
-import engine.strata.core.util.Vec3d;
-import engine.strata.core.util.math.AABB;
-import engine.strata.core.world.SpatialObject;
+import engine.strata.common.util.Vec3d;
+import engine.strata.common.util.math.AABB;
+import engine.strata.common.world.SpatialObject;
 
 // ===============================================================
 // RigidBody
@@ -126,6 +126,24 @@ public abstract class RigidBody extends SpatialObject {
 
     public void setNoClip(boolean noClip) {
         this.noClip = noClip;
+    }
+
+    /**
+     * Whether this body is stepped by whoever owns it rather than by the world's
+     * every-body physics step.
+     *
+     * <p>{@code false} for everything the world simulates on its own schedule, which
+     * is almost everything. A player overrides it: a player's step count has to follow
+     * the inputs applied to them, because a client predicting that same player runs one
+     * step per input and replays the same way, and an answer computed from a different
+     * number of steps is not an answer to the question the client asked.
+     *
+     * <p>Read once, when the physics body is created.
+     *
+     * @return {@code true} if the world's step must leave this body alone.
+     */
+    public boolean isSelfStepped() {
+        return false;
     }
 
     /** @return the pending jump launch speed. */

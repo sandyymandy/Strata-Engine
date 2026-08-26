@@ -54,13 +54,13 @@ public final class Window implements RenderSurface {
     public Window(RenderEngineConfig config) {
         if (!glfwInit()) {
             throw new RenderInitException(
-                    "[Glfw] - Error - Unable to initialize GLFW; no display available?");
+                    "Unable to initialize GLFW; no display available?");
         }
 
         if (!glfwVulkanSupported()) {
             glfwTerminate();
             throw new RenderInitException(
-                    "[Glfw] - Error - GLFW reports Vulkan is unsupported; "
+                    "GLFW reports Vulkan is unsupported; "
                             + "install a Vulkan-capable driver/loader");
         }
 
@@ -72,6 +72,13 @@ public final class Window implements RenderSurface {
         glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
         glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
         glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+        /*
+         * The window is created hidden and shown once it is positioned, so ask GLFW
+         * to focus it at that point rather than leaving it behind whatever launched
+         * the engine.
+         */
+        glfwWindowHint(GLFW_FOCUS_ON_SHOW, GLFW_TRUE);
+        glfwWindowHint(GLFW_FOCUSED, GLFW_TRUE);
 
         this.window = glfwCreateWindow(
                 config.width(),
@@ -83,7 +90,7 @@ public final class Window implements RenderSurface {
         if (window == NULL) {
             glfwTerminate();
             throw new RenderInitException(
-                    "[Glfw] - Error - Failed to create GLFW window ("
+                    "Failed to create GLFW window ("
                             + config.width() + "x" + config.height() + ")");
         }
 
@@ -98,8 +105,14 @@ public final class Window implements RenderSurface {
         centerOnPrimaryMonitor(config);
         applyWindowIcon();
         glfwShowWindow(window);
+        /*
+         * Focus is deliberately NOT taken here. Backend initialization and world
+         * preload run for seconds after this point, and the event queue is not pumped
+         * until the frame loop starts, so a foreground request made now is dropped by
+         * the platform. The client calls focus() once it is ready to render instead.
+         */
 
-        LOG.status("Init", "Created GLFW Vulkan window {}x{} '{}'",
+        LOG.info("Created GLFW Vulkan window {}x{} '{}'",
                 framebufferWidth, framebufferHeight, config.title());
     }
 
@@ -122,12 +135,12 @@ public final class Window implements RenderSurface {
         try (java.io.InputStream in =
                      getClass().getClassLoader().getResourceAsStream(iconPath)) {
             if (in == null) {
-                LOG.status("Icon", "No window icon at '{}'; using platform default", iconPath);
+                LOG.info("No window icon at '{}'; using platform default", iconPath);
                 return;
             }
             pngBytes = in.readAllBytes();
         } catch (java.io.IOException e) {
-            LOG.status("Icon", "Failed reading window icon '{}': {}", iconPath, e.getMessage());
+            LOG.info("Failed reading window icon '{}': {}", iconPath, e.getMessage());
             return;
         }
 
@@ -141,7 +154,7 @@ public final class Window implements RenderSurface {
                 java.nio.ByteBuffer pixels =
                         org.lwjgl.stb.STBImage.stbi_load_from_memory(encoded, w, h, channels, 4);
                 if (pixels == null) {
-                    LOG.status("Icon", "Failed decoding window icon: {}",
+                    LOG.info("Failed decoding window icon: {}",
                             org.lwjgl.stb.STBImage.stbi_failure_reason());
                     return;
                 }
@@ -150,7 +163,7 @@ public final class Window implements RenderSurface {
                             org.lwjgl.glfw.GLFWImage.malloc(1, stack);
                     icons.position(0).width(w.get(0)).height(h.get(0)).pixels(pixels);
                     glfwSetWindowIcon(window, icons);
-                    LOG.status("Icon", "Applied window icon ({}x{})", w.get(0), h.get(0));
+                    LOG.info("Applied window icon ({}x{})", w.get(0), h.get(0));
                 } finally {
                     org.lwjgl.stb.STBImage.stbi_image_free(pixels);
                 }
@@ -208,6 +221,30 @@ public final class Window implements RenderSurface {
     }
 
     @Override
+    public void focus() {
+        glfwShowWindow(window);
+        /*
+         * Raising and activating are separate things. A process that does not already
+         * own the foreground has its activation request refused, so simply asking for
+         * focus (or lifting the window in the Z-order) leaves it drawn in front while
+         * keystrokes still go to whatever was focused before.
+         *
+         * Restoring a window from the iconified state is an activation the platform
+         * does grant to the window's owner, so bounce through it: the restore both
+         * fronts the window and makes it the active, keyboard-focused window. The
+         * focus call afterwards is then a no-op on platforms that already honoured the
+         * request, and the attention request remains a harmless fallback (a taskbar
+         * flash) that clears itself once the window is focused.
+         */
+        glfwIconifyWindow(window);
+        glfwRestoreWindow(window);
+        glfwFocusWindow(window);
+        glfwRequestWindowAttention(window);
+        // Let the platform act on the requests before the first frame blocks the loop.
+        glfwPollEvents();
+    }
+
+    @Override
     public void awaitRestored() {
         /*
          * When the window is minimized the framebuffer collapses to zero area,
@@ -235,7 +272,7 @@ public final class Window implements RenderSurface {
     public void bindVulkanSurface(long handle) {
         if (handle == 0L) {
             throw new RenderInitException(
-                    "[Glfw] - Error - Vulkan backend supplied a null VkSurfaceKHR");
+                    "Vulkan backend supplied a null VkSurfaceKHR");
         }
         this.vulkanSurface = handle;
     }
@@ -246,7 +283,7 @@ public final class Window implements RenderSurface {
             glfwDestroyWindow(window);
         }
         glfwTerminate();
-        LOG.status("Shutdown", "Destroyed GLFW window and terminated GLFW");
+        LOG.info("Destroyed GLFW window and terminated GLFW");
     }
 
     // ===============================================================

@@ -1,0 +1,8 @@
+{
+  "materials": {
+    "all": {
+      "albedo": "stratatest:textures/blocks/unversioned",
+      "roughness": 0.5
+    }
+  }
+}

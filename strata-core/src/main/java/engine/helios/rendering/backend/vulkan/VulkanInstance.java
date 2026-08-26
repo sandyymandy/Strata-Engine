@@ -67,7 +67,7 @@ final class VulkanInstance {
             PointerBuffer glfwExtensions = GLFWVulkan.glfwGetRequiredInstanceExtensions();
             if (glfwExtensions == null) {
                 throw new RenderInitException(
-                        "[Vulkan] - Error - GLFW could not enumerate the required "
+                        "GLFW could not enumerate the required "
                                 + "presentation instance extensions");
             }
 
@@ -80,7 +80,7 @@ final class VulkanInstance {
                 PointerBuffer layers = stack.pointers(
                         stack.UTF8("VK_LAYER_KHRONOS_validation"));
                 createInfo.ppEnabledLayerNames(layers);
-                LOG.status("Init", "Khronos validation layer requested");
+                LOG.info("Khronos validation layer requested");
             }
 
             PointerBuffer pInstance = stack.mallocPointer(1);
@@ -95,7 +95,7 @@ final class VulkanInstance {
             this.surface = pSurface.get(0);
             surface.bindVulkanSurface(this.surface);
 
-            LOG.status("Init", "Vulkan instance and surface created (API 1.4)");
+            LOG.info("Vulkan instance and surface created (API 1.4)");
         }
     }
 
@@ -125,6 +125,6 @@ final class VulkanInstance {
             vkDestroySurfaceKHR(instance, surface, null);
         }
         vkDestroyInstance(instance, null);
-        LOG.status("Shutdown", "Vulkan instance and surface destroyed");
+        LOG.info("Vulkan instance and surface destroyed");
     }
 }

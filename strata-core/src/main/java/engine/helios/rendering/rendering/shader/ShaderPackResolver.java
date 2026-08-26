@@ -55,13 +55,11 @@ public final class ShaderPackResolver {
     public static Optional<AddonPack> resolveActivePack(ResourceManager resources) {
         for (AddonPack pack : resources.packs()) {
             if (pack.hasResourcesUnder(SHADER_ROOT)) {
-                LOG.status("Resolve",
-                        "Shader pack override: '{}' owns the shader pipeline", pack.name());
+                LOG.info("Shader pack override: '{}' owns the shader pipeline", pack.name());
                 return Optional.of(pack);
             }
         }
-        LOG.status("Resolve",
-                "No mounted pack ships shaders; using engine built-in shaders");
+        LOG.info("No mounted pack ships shaders; using engine built-in shaders");
         return Optional.empty();
     }
 }

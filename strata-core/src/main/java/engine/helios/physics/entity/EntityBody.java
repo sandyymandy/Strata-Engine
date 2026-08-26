@@ -2,7 +2,7 @@ package engine.helios.physics.entity;
 
 import engine.helios.physics.RigidBody;
 import engine.helios.physics.material.PhysicsMaterialType;
-import engine.strata.core.util.Vec3d;
+import engine.strata.common.util.Vec3d;
 
 // ===============================================================
 // EntityBody
@@ -16,7 +16,7 @@ import engine.strata.core.util.Vec3d;
  * the physics state that the {@link CharacterSolver} reads and writes each tick,
  * and writes back to the {@link RigidBody} entity bridge at the end of the tick.
  *
- * <p><b>Position convention.</b> {@link #position} is the world-space feet
+ * <p><b>Position convention.</b> {@code posX}, {@code posY} and {@code posZ} are the world-space feet
  * position of the entity — the bottom of its collision box. The entity's AABB
  * spans from {@code (x - halfW, y, z - halfD)} to
  * {@code (x + halfW, y + height, z + halfD)}.
@@ -88,6 +88,17 @@ public final class EntityBody {
     GroundContact groundContact = GroundContact.NONE;
 
     // ═══════════════════════════════════════════════════════════════════════
+    // Who steps this body
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * Skipped by {@link engine.helios.physics.core.PhysicsWorld#step()} and stepped by its
+     * owner instead. A player's body steps zero, one or several times a tick — once per
+     * input consumed — so it cannot also be in the loop that steps everything exactly once.
+     */
+    private final boolean selfStepped;
+
+    // ═══════════════════════════════════════════════════════════════════════
     // Construction
     // ═══════════════════════════════════════════════════════════════════════
 
@@ -109,6 +120,8 @@ public final class EntityBody {
         this.halfW  = entity.getCollisionBox().getWidth()  * 0.5;
         this.halfD  = entity.getCollisionBox().getWidth()  * 0.5;
         this.height = entity.getCollisionBox().getHeight();
+
+        this.selfStepped = entity.isSelfStepped();
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -134,6 +147,41 @@ public final class EntityBody {
     public void syncOut() {
         entity.getPosition().set(posX, posY, posZ);
         entity.setOnGround(groundContact.grounded);
+    }
+
+    /**
+     * Overwrites this body's whole physics state with an authority's answer.
+     *
+     * <p>Position alone is not a state to rewind to: a body moved to the server's feet
+     * while keeping the velocity it predicted is corrected in position and wrong in its
+     * derivative, so it re-diverges on the next step instead of converging.
+     *
+     * <p>The ground material is kept rather than reset — the authority sends none and the
+     * solver re-probes it — and it ends in {@link #syncOut()}, because the body and the
+     * bridge hold positions separately and setting one without the other is undone on the
+     * next read.
+     *
+     * @param x world-space feet X.
+     * @param y world-space feet Y.
+     * @param z world-space feet Z.
+     * @param vx real horizontal momentum X in blocks/s.
+     * @param vy real vertical momentum in blocks/s.
+     * @param vz real horizontal momentum Z in blocks/s.
+     * @param grounded whether the authority had this body resting on a surface.
+     */
+    public void snapTo(double x, double y, double z,
+                       double vx, double vy, double vz,
+                       boolean grounded) {
+        this.posX = x;
+        this.posY = y;
+        this.posZ = z;
+        this.velX = vx;
+        this.velY = vy;
+        this.velZ = vz;
+        this.groundContact = grounded
+                ? new GroundContact(true, groundContact.material, y)
+                : GroundContact.NONE;
+        syncOut();
     }
 
     /**
@@ -179,6 +227,11 @@ public final class EntityBody {
     public double getVelZ()   { return velZ; }
     public double getMass()   { return mass; }
     public double getInvMass() { return invMass; }
+
+    /** @see #selfStepped */
+    public boolean isSelfStepped() {
+        return selfStepped;
+    }
 
     public boolean isNoClip() {
         return entity.isNoClip();

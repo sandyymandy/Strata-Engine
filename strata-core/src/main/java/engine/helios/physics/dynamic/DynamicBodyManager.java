@@ -1,11 +1,10 @@
 package engine.helios.physics.dynamic;
 
 import engine.helios.physics.voxel.BlockShapeCache;
-import engine.strata.core.item.Item;
-import engine.strata.core.item.ItemStack;
-import engine.strata.core.util.CoreLogger;
-import engine.strata.core.util.math.AABB;
-import engine.strata.core.world.World;
+import engine.strata.common.item.ItemStack;
+import engine.strata.common.util.CoreLogger;
+import engine.strata.common.util.math.AABB;
+import engine.strata.common.world.World;
 import org.apache.logging.log4j.Logger;
 
 import java.util.ArrayList;
@@ -85,7 +84,7 @@ public final class DynamicBodyManager {
                                            velX, velY, velZ,
                                            hw, hh, hd, userData);
         bodies.put(id, body);
-        LOG.debug("[DynamicBodyManager] - Spawn - Body {} at ({}, {}, {})", id, posX, posY, posZ);
+        LOG.debug("Body {} at ({}, {}, {})", id, posX, posY, posZ);
         return body;
     }
 

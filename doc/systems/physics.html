@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Physics — Strata Engine</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="shell">
+
+<nav class="side">
+    <a class="home" href="../index.html">Strata Engine</a>
+    <span class="tag">Engine documentation</span>
+    <div class="cols">
+        <h4>Start here</h4>
+        <a href="../index.html">Overview</a>
+        <a href="addons.html">API &amp; addons</a>
+
+        <h4>Systems</h4>
+        <a href="rendering.html">Helios renderer</a>
+        <a href="world.html">World &amp; blocks</a>
+        <a class="here" href="physics.html">Physics</a>
+        <a href="entities.html">Entities &amp; animation</a>
+        <a href="networking.html">Networking</a>
+        <a href="data.html">Data-driven content</a>
+        <a href="versioning.html">Versioning</a>
+        <a href="toolkit.html">Blockbench toolkit</a>
+    </div>
+</nav>
+
+<main>
+
+<h1>Physics</h1>
+<p class="path">engine.helios.physics</p>
+<p class="lede">A fixed-timestep, force-based simulation against voxel terrain.
+Simulation code, so it runs headless and may not reference the client.</p>
+
+<h2>The timestep</h2>
+
+<p><code>PhysicsConfig</code> is the single knob for the engine's whole logic rate. The
+game loop clock reads it; the shared network tick counts in it.</p>
+
+<table>
+<tr><th>Constant</th><th>Value</th><th>Meaning</th></tr>
+<tr><td><code>TICKS_PER_SECOND</code></td><td>80</td><td>The authoritative fixed rate.</td></tr>
+<tr><td><code>FIXED_DT</code></td><td>1/80 s</td><td>Derived. Everything integrates against it.</td></tr>
+<tr><td><code>GRAVITY</code></td><td>30 blocks/s&sup2;</td><td>Applied per tick to Y velocity.</td></tr>
+<tr><td><code>MAX_FALL_SPEED</code></td><td>80 blocks/s</td><td>Terminal velocity.</td></tr>
+</table>
+
+<div class="note">
+<p><b>Changing the tick rate does not change how the game feels.</b> Every acceleration,
+friction and drag value is expressed per second and integrated against
+<code>FIXED_DT</code>, so a higher rate just integrates more finely. That is why the
+rate is one constant rather than a number spread through the solver.</p>
+</div>
+
+<h2>Force-based movement</h2>
+
+<p>A character's velocity is never assigned. Each tick the solver accelerates stored
+momentum toward the input's "wish" velocity by at most <code>accel &times; dt</code>,
+capped so input alone never pushes past the wish speed. Momentum below that cap persists
+and is decayed only by friction and drag — which is what produces starting and stopping
+inertia instead of instant snapping.</p>
+
+<p>This is also why the network's position packet carries velocity: it is accumulated
+state a client cannot reconstruct without replaying everything.</p>
+
+<h2>Layout</h2>
+
+<pre><code>engine.helios.physics
+├── PhysicsManager      the entry point: tick, register, query
+├── RigidBody           what the simulation moves
+├── core/               PhysicsConfig, PhysicsWorld
+├── entity/             CharacterSolver, EntityBody, GroundContact
+├── voxel/              BlockShapeResolver, BlockShapeCache, SurfaceMaterialProbe
+├── broad/              SpatialHashGrid, CandidatePairBuffer
+├── dynamic/            DynamicBody, DynamicBodyManager, SleepTracker, PlayerManipulator
+├── creation/           multi-block creations: blocks, inertia, forces, solver
+├── material/           PhysicsMaterialType
+├── threading/          BodyPartition, PhysicsExecutor
+└── bone/               BonePhysicsHook  ← deferred, see below</code></pre>
+
+<h2>Using it</h2>
+
+<pre><code>PhysicsManager physics = world.getPhysicsManager();
+
+physics.registerRigidBody(entity);
+physics.unregisterRigidBody(entity);
+
+physics.tick();                      // steps every registered body
+physics.tickBody(entity);            // or one, for a self-stepped player
+
+EntityBody body = physics.bodyOf(entity);
+body.getVelX(); body.getVelY(); body.getVelZ();
+
+physics.onBlockChanged(pos);         // invalidate cached collision shapes
+physics.dropItem(stack, x, y, z);    // spawn a dynamic body</code></pre>
+
+<div class="caution">
+<p><b>Tell physics when a block changes.</b> <code>onBlockChanged</code> invalidates the
+cached collision shape for that position. Skipping it leaves entities colliding with
+geometry that is no longer there.</p>
+</div>
+
+<h2>Voxel collision</h2>
+
+<p><code>BlockShapeResolver</code> turns a block state into collision geometry, cached by
+<code>BlockShapeCache</code> because resolving a shape per query per tick would dominate
+the frame. A block can take its collision from its model
+(<code>collisionFromModel()</code>) or declare a full cube.</p>
+
+<p><code>SurfaceMaterialProbe</code> answers what an entity is standing on, which is what
+<code>PhysicsMaterialType</code> keys friction and step sounds off.</p>
+
+<h2>Dynamic bodies and creations</h2>
+
+<p><code>DynamicBody</code> covers free-moving objects — dropped items, and anything a
+player can pick up and throw via <code>PlayerManipulator</code>.
+<code>SleepTracker</code> parks bodies that have settled, so a floor covered in dropped
+items is not a per-tick cost.</p>
+
+<p><code>creation/</code> handles multi-block assemblies that move as one rigid object,
+with their own inertia tensor and force application.</p>
+
+<h2>Threading</h2>
+
+<p><code>BodyPartition</code> divides bodies into groups that cannot interact within a
+tick; <code>PhysicsExecutor</code> runs those groups in parallel. The partition is what
+makes the parallelism safe — it is not a lock-per-body scheme.</p>
+
+<h2>Bone physics — deferred</h2>
+
+<div class="caution">
+<p><code>BonePhysicsHook</code> is an empty interface carrying the comment <i>"DEFERRED
+— do not implement yet."</i> <code>EntityBody</code> holds a nullable list of them that
+nothing populates.</p>
+<p>It is waiting on the skeletal data that the entity rendering work now provides. Bones
+prefixed <code>ph_</code> in an armature are already flagged for it by the exporter and
+carried through the model format, so the authoring side is done and the simulation side
+is not. See <a href="entities.html">Entities &amp; animation</a>.</p>
+</div>
+
+<p>When it lands it runs <em>after</em> the pose tree walk, because a physics bone is
+driven from its parent's resolved world position.</p>
+
+<footer>
+The solver's design and tuning are documented in
+<code>AI info/StrataEngine_Physics_Architecture.pdf</code>. This page describes the
+public surface; that document describes the maths.
+</footer>
+
+</main>
+</div>
+</body>
+</html>

@@ -48,7 +48,7 @@ final class UiPass {
         for (int i = 0; i < framesInFlight; i++) {
             vertexBuffers[i] = new VulkanBuffer(device, size, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
         }
-        LOG.status("Init", "UI pass ready ({} frames, {} verts each)", framesInFlight, MAX_VERTICES);
+        LOG.info("UI pass ready ({} frames, {} verts each)", framesInFlight, MAX_VERTICES);
     }
 
     /**
@@ -71,7 +71,7 @@ final class UiPass {
 
         int vertexCount = ui.vertexCount();
         if (vertexCount > MAX_VERTICES) {
-            LOG.status("Clamp", "UI vertex count {} exceeds cap {}; clamping",
+            LOG.info("UI vertex count {} exceeds cap {}; clamping",
                     vertexCount, MAX_VERTICES);
             vertexCount = MAX_VERTICES;
         }

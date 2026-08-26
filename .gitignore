@@ -1,10 +1,20 @@
 /strata-core/build/
 /build/
-/strata-loader/build/
-/doc/
+/strata-core/build/
 /logs/
+# A JVM started in a module's directory (a test fork, a Gradle run) logs beside it.
+/strata-api/logs/
+/strata-core/logs/
 /strata-api/build/
 /.strata-dev/
 /run/
 /.gradle/
 /.idea/
+/AI info/voxy/
+
+# Ad-hoc runDev capture logs
+rundev-*.log
+
+# Reference copy of FabricMC/Mixin, kept for comparison rather than vendored.
+# See AI info/StrataEngine_Mixin_Plan.md for why the engine does not depend on it.
+/AI info/Mixin/

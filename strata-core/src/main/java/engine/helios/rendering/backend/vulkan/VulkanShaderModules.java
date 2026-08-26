@@ -66,7 +66,7 @@ final class VulkanShaderModules {
             LongBuffer pModule = stack.mallocLong(1);
             check(vkCreateShaderModule(device.logical(), info, null, pModule),
                     "Creating shader module for " + shader + " " + stage);
-            LOG.debug("Build", "Shader module ready for {} ({})", shader, stage);
+            LOG.debug("Shader module ready for {} ({})", shader, stage);
             return pModule.get(0);
         }
     }

@@ -1,0 +1,58 @@
+#version 450
+
+// ===============================================================
+// Hi-Z Pyramid — Reduce (mip N -> mip N+1)
+// ===============================================================
+// Builds one Hi-Z level from the previous one with a 2x2 minimum reduction. Under
+// reverse-Z the far plane is depth 0 and nearer surfaces have the larger depth,
+// so the farthest occluder in a region is the one with the SMALLEST depth; a
+// coarse texel therefore stores the minimum of the region it covers. Storing the
+// min is what makes the occlusion test conservative: a chunk is only culled when
+// even its nearest point is behind (smaller depth than) the farthest occluder in
+// its footprint, so any reduction error biases toward drawing, never toward
+// dropping visible geometry. When a source dimension is odd, the extra edge
+// column/row is folded in so no source texel is excluded from the minimum.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, r32f) uniform readonly image2D srcMip;
+layout(set = 0, binding = 1, r32f) uniform writeonly image2D dstMip;
+
+layout(push_constant) uniform Push {
+    ivec2 srcSize;
+    ivec2 dstSize;
+} pc;
+
+float load(ivec2 c) {
+    c = clamp(c, ivec2(0), pc.srcSize - ivec2(1));
+    return imageLoad(srcMip, c).r;
+}
+
+void main() {
+    ivec2 dst = ivec2(gl_GlobalInvocationID.xy);
+    if (dst.x >= pc.dstSize.x || dst.y >= pc.dstSize.y) {
+        return;
+    }
+
+    ivec2 s = dst * 2;
+    float m = load(s);
+    m = min(m, load(s + ivec2(1, 0)));
+    m = min(m, load(s + ivec2(0, 1)));
+    m = min(m, load(s + ivec2(1, 1)));
+
+    bool oddX = (pc.srcSize.x & 1) != 0;
+    bool oddY = (pc.srcSize.y & 1) != 0;
+    if (oddX) {
+        m = min(m, load(s + ivec2(2, 0)));
+        m = min(m, load(s + ivec2(2, 1)));
+    }
+    if (oddY) {
+        m = min(m, load(s + ivec2(0, 2)));
+        m = min(m, load(s + ivec2(1, 2)));
+    }
+    if (oddX && oddY) {
+        m = min(m, load(s + ivec2(2, 2)));
+    }
+
+    imageStore(dstMip, dst, vec4(m, 0.0, 0.0, 0.0));
+}

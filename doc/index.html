@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strata Engine — Documentation</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="shell">
+
+<nav class="side">
+    <a class="home" href="index.html">Strata Engine</a>
+    <span class="tag">Engine documentation</span>
+    <div class="cols">
+        <h4>Start here</h4>
+        <a class="here" href="index.html">Overview</a>
+        <a href="systems/addons.html">API &amp; addons</a>
+
+        <h4>Systems</h4>
+        <a href="systems/rendering.html">Helios renderer</a>
+        <a href="systems/world.html">World &amp; blocks</a>
+        <a href="systems/physics.html">Physics</a>
+        <a href="systems/entities.html">Entities &amp; animation</a>
+        <a href="systems/networking.html">Networking</a>
+        <a href="systems/data.html">Data-driven content</a>
+        <a href="systems/versioning.html">Versioning</a>
+        <a href="systems/toolkit.html">Blockbench toolkit</a>
+    </div>
+</nav>
+
+<main>
+
+<h1>Strata Engine</h1>
+<p class="lede">A custom Java voxel engine: a bindless deferred Vulkan renderer, a
+server-authoritative simulation, and a data-driven asset pipeline. This is the
+practical documentation — what each system is, how it fits together, and how to use
+it.</p>
+
+<div class="note">
+<p><b>This documents the engine, not its history.</b> The reasoning behind a design —
+what was tried, what broke, what was rejected — lives in the architecture documents
+under <code>AI info/</code>. Those are the record. These pages are the reference you
+read when you want to <em>use</em> something.</p>
+</div>
+
+<h2>The three modules</h2>
+
+<p>The codebase splits into three Gradle subprojects, and the split is enforced rather
+than conventional.</p>
+
+<table>
+<tr><th>Module</th><th>Namespace</th><th>Holds</th></tr>
+<tr>
+    <td><code>strata-api</code></td>
+    <td><code>engine.strata.api</code></td>
+    <td>Public contracts only — registries, identifiers, entrypoints, events, data
+        containers, versioning. No concrete engine logic.</td>
+</tr>
+<tr>
+    <td><code>strata-core</code></td>
+    <td><code>engine.strata</code>, <code>engine.helios</code></td>
+    <td>Every concrete system: the renderer, the world, physics, networking, the
+        client and the server.</td>
+</tr>
+<tr>
+    <td><code>strata-loader</code></td>
+    <td><code>engine.strata.loader</code></td>
+    <td>The bootstrapper: classloader isolation, Mixin, dependency resolution,
+        entrypoint invocation. Currently lives inside <code>strata-api</code>'s
+        source tree.</td>
+</tr>
+</table>
+
+<h2>The boundary that matters most</h2>
+
+<p>Inside <code>strata-core</code> there is a second, harder split: <b>simulation code
+may not reference client code.</b> It is checked by a test, not by discipline.</p>
+
+<pre><code>engine.strata.common.world      ┐
+engine.strata.common.network    │
+engine.strata.common.entity     │  simulation — must run headless
+engine.strata.common.item       │  may not name engine.strata.client
+engine.strata.common.asset      │  may not name org.lwjgl
+engine.strata.common.registries │
+engine.strata.common.util       │
+engine.strata.server            │
+engine.helios.physics           ┘
+
+engine.strata.client            ← everything that needs a window
+engine.helios.rendering         ← everything that needs a device</code></pre>
+
+<p><code>SimulationBoundaryTest</code> scans those packages for forbidden references
+and fails the build. That is why, for example, the animation state machine lives in
+<code>common</code> and names its clips by string: a state machine that could reach a
+keyframe would not compile.</p>
+
+<h2>Systems</h2>
+
+<div class="cards">
+    <a class="card" href="systems/rendering.html">
+        <b>Helios renderer</b>
+        <span>Vulkan 1.3, deferred PBR, bindless materials, the frame lifecycle.</span>
+    </a>
+    <a class="card" href="systems/world.html">
+        <b>World &amp; blocks</b>
+        <span>Blocks, states, chunk storage, palettes, region files, persistence.</span>
+    </a>
+    <a class="card" href="systems/physics.html">
+        <b>Physics</b>
+        <span>Fixed-timestep voxel collision, bodies, broadphase, threading.</span>
+    </a>
+    <a class="card" href="systems/entities.html">
+        <b>Entities &amp; animation</b>
+        <span>Models, skeletons, clips, the state machine, posing and drawing.</span>
+    </a>
+    <a class="card" href="systems/networking.html">
+        <b>Networking</b>
+        <span>Packets, transports, prediction, the shared server tick.</span>
+    </a>
+    <a class="card" href="systems/data.html">
+        <b>Data-driven content</b>
+        <span>One reader for authored files, schemas that say what a file may hold, and
+        asking what the data declares.</span>
+    </a>
+    <a class="card" href="systems/versioning.html">
+        <b>Versioning</b>
+        <span>Engine, addon, save and asset versions, and why they are separate.</span>
+    </a>
+    <a class="card" href="systems/addons.html">
+        <b>API &amp; addons</b>
+        <span>Entrypoints, registries, identifiers, events, resources, commands.</span>
+    </a>
+    <a class="card" href="systems/toolkit.html">
+        <b>Blockbench toolkit</b>
+        <span>The exporter plugin and every authored asset format it writes.</span>
+    </a>
+</div>
+
+<h2>What is built, and what is not</h2>
+
+<p>An honest status table, because a reference that implies more than exists wastes
+more time than a missing page.</p>
+
+<table>
+<tr><th>System</th><th>State</th><th>Notes</th></tr>
+<tr>
+    <td>Helios renderer</td>
+    <td><span class="pill done">Working</span></td>
+    <td>Deferred PBR, bindless textures, chunk and UI passes.</td>
+</tr>
+<tr>
+    <td>World, chunks, persistence</td>
+    <td><span class="pill done">Working</span></td>
+    <td>Paletted storage, region files, deferred decoding, migrations.</td>
+</tr>
+<tr>
+    <td>Physics</td>
+    <td><span class="pill done">Working</span></td>
+    <td>Fixed timestep, voxel collision, entity bodies. Bone physics deferred.</td>
+</tr>
+<tr>
+    <td>Networking &amp; prediction</td>
+    <td><span class="pill done">Working</span></td>
+    <td>Client prediction and reconciliation against input sequence numbers.</td>
+</tr>
+<tr>
+    <td>Entity rendering</td>
+    <td><span class="pill done">Working</span></td>
+    <td>Models bake, skeletons pose, armatures deform. One draw per part — see the
+        page.</td>
+</tr>
+<tr>
+    <td>Entity animation</td>
+    <td><span class="pill done">Working</span></td>
+    <td>Clips, blending, layers, blend spaces, a data-driven state machine.</td>
+</tr>
+<tr>
+    <td>Shared tick</td>
+    <td><span class="pill done">Working</span></td>
+    <td>Server counter, client estimate, eased correction. Not latency-compensated.</td>
+</tr>
+<tr>
+    <td>Versioning</td>
+    <td><span class="pill done">Working</span></td>
+    <td>One source for the engine version; save, asset and stored-codec shapes all
+        checked.</td>
+</tr>
+<tr>
+    <td>Animation replication</td>
+    <td><span class="pill wip">Not started</span></td>
+    <td>Locomotion is derived client-side; discrete states are not yet on the wire.</td>
+</tr>
+<tr>
+    <td>Cutscenes, bone physics</td>
+    <td><span class="pill wip">Not started</span></td>
+    <td>Designed in the architecture document; no code.</td>
+</tr>
+<tr>
+    <td>Entity batching</td>
+    <td><span class="pill wip">Not started</span></td>
+    <td>Skinning is done; the arena and indirect draws that make one call of it are
+        not.</td>
+</tr>
+</table>
+
+<h2>Keeping this current</h2>
+
+<div class="caution">
+<p><b>Update this documentation when a whole system lands, not when a phase does.</b></p>
+<p>A page is rewritten when the thing it describes becomes usable, changes shape, or
+gains a public entry point. Finishing one step of a larger effort is <em>not</em> an
+occasion to touch it — the architecture documents in <code>AI info/</code> carry the
+running progress log, and duplicating it here would produce two records that disagree.</p>
+</div>
+
+<p>Concretely, an update is due when:</p>
+
+<ul>
+    <li>a system reaches the point where somebody could use it,</li>
+    <li>a public API, file format or asset convention changes,</li>
+    <li>a system's status in the table above stops being true,</li>
+    <li>or a stated limitation is lifted.</li>
+</ul>
+
+<p>An update is <em>not</em> due for an internal refactor, a bug fix, a new test, or one
+phase of a system still under construction.</p>
+
+<footer>
+Strata Engine documentation. Design rationale and progress logs live in
+<code>AI&nbsp;info/</code>; this describes the engine as it currently is.
+</footer>
+
+</main>
+</div>
+</body>
+</html>

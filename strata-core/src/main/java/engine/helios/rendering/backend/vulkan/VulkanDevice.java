@@ -77,6 +77,19 @@ final class VulkanDevice {
              * consistent with how the other required features are enabled.
              */
             features.multiDrawIndirect(true);
+            /*
+             * The debug wireframe overlay re-draws chunk geometry in line polygon
+             * mode, which requires the fillModeNonSolid feature. It is a core,
+             * universally-supported desktop feature; enabling it here keeps the
+             * wireframe pipeline valid.
+             */
+            features.fillModeNonSolid(true);
+            /*
+             * The wireframe overlay draws with a line width greater than 1, which
+             * requires the wideLines feature. Universally supported on desktop
+             * GPUs; the chosen width stays within the guaranteed line-width range.
+             */
+            features.wideLines(true);
 
             /*
              * The deferred renderer records with vkCmdBeginRendering/EndRendering
@@ -108,6 +121,17 @@ final class VulkanDevice {
                             .descriptorBindingSampledImageUpdateAfterBind(true)
                             .descriptorBindingPartiallyBound(true)
                             .descriptorBindingVariableDescriptorCount(true)
+                            /*
+                             * The GPU occlusion pass draws with
+                             * vkCmdDrawIndexedIndirectCount, whose draw count comes
+                             * from a device buffer the cull compute shader writes.
+                             * That command requires the drawIndirectCount feature to
+                             * be enabled; without it the count buffer is ignored and
+                             * the full maxDrawCount is drawn, so culling has no
+                             * effect. It is a core, universally-supported desktop
+                             * feature, enabled here alongside multiDrawIndirect.
+                             */
+                            .drawIndirectCount(true)
                             .pNext(vulkan13Features.address());
 
             PointerBuffer deviceExtensions = stack.pointers(
@@ -145,7 +169,7 @@ final class VulkanDevice {
                     "Creating the primary command pool");
             this.commandPool = pPool.get(0);
 
-            LOG.status("Init", "Logical device ready on queue family {}", graphicsFamily);
+            LOG.info("Logical device ready on queue family {}", graphicsFamily);
         }
     }
 
@@ -159,7 +183,7 @@ final class VulkanDevice {
                 "Counting physical devices");
         if (count.get(0) == 0) {
             throw new RenderInitException(
-                    "[Vulkan] - Error - No Vulkan-capable GPU found; update GPU drivers");
+                    "No Vulkan-capable GPU found; update GPU drivers");
         }
 
         PointerBuffer devices = stack.mallocPointer(count.get(0));
@@ -175,7 +199,7 @@ final class VulkanDevice {
             VkPhysicalDeviceProperties props = VkPhysicalDeviceProperties.calloc(stack);
             vkGetPhysicalDeviceProperties(candidate, props);
             if (props.deviceType() == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
-                LOG.status("Init", "Selected discrete GPU {}", props.deviceNameString());
+                LOG.info("Selected discrete GPU {}", props.deviceNameString());
                 return candidate;
             }
             if (fallback == null) {
@@ -185,9 +209,9 @@ final class VulkanDevice {
 
         if (fallback == null) {
             throw new RenderInitException(
-                    "[Vulkan] - Error - No GPU exposes a graphics+present queue for the surface");
+                    "No GPU exposes a graphics+present queue for the surface");
         }
-        LOG.warn("Init", "No discrete GPU; falling back to first eligible device");
+        LOG.warn("No discrete GPU; falling back to first eligible device");
         return fallback;
     }
 
@@ -209,15 +233,24 @@ final class VulkanDevice {
 
         IntBuffer presentSupport = stack.mallocInt(1);
         for (int i = 0; i < families.capacity(); i++) {
-            boolean graphics = (families.get(i).queueFlags() & VK_QUEUE_GRAPHICS_BIT) != 0;
+            int flags = families.get(i).queueFlags();
+            boolean graphics = (flags & VK_QUEUE_GRAPHICS_BIT) != 0;
+            /*
+             * The GPU occlusion pass dispatches compute on the same queue and
+             * command buffer as the graphics work, so the selected family must
+             * support compute too. This is universal on desktop GPUs (a graphics
+             * family always advertises compute), and requiring it here fails fast
+             * with a clear message rather than at the first dispatch.
+             */
+            boolean compute = (flags & VK_QUEUE_COMPUTE_BIT) != 0;
             vkGetPhysicalDeviceSurfaceSupportKHR(dev, i, surface, presentSupport);
             boolean present = presentSupport.get(0) == VK_TRUE;
-            if (graphics && present) {
+            if (graphics && compute && present) {
                 return i;
             }
         }
         throw new RenderInitException(
-                "[Vulkan] - Error - Device has no combined graphics+present queue family");
+                "Device has no combined graphics+compute+present queue family");
     }
 
     // ===============================================================
@@ -271,7 +304,7 @@ final class VulkanDevice {
             }
         }
         throw new RenderInitException(
-                "[Vulkan] - Error - No memory type satisfies filter " + typeFilter);
+                "No memory type satisfies filter " + typeFilter);
     }
 
     // ===============================================================
@@ -281,6 +314,6 @@ final class VulkanDevice {
     void destroy() {
         vkDestroyCommandPool(device, commandPool, null);
         vkDestroyDevice(device, null);
-        LOG.status("Shutdown", "Logical device and command pool destroyed");
+        LOG.info("Logical device and command pool destroyed");
     }
 }

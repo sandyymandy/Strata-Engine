@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The engine's virtual asset filesystem.
@@ -124,6 +125,21 @@ public interface ResourceManager {
      *
      * @return an unmodifiable ordered list of packs.
      */
+    /**
+     * Every asset any source holds under {@code directory} with this extension.
+     *
+     * <p>Lookup by identifier answers "give me this"; this answers "what is there", which
+     * is what lets Java know what the data declares rather than only what it was told to
+     * ask for. A block model directory holding four files nobody named is invisible
+     * without it.
+     *
+     * @param directory the path under a namespace, such as {@code "materials/blocks"}.
+     * @param extension the file extension, including the dot, such as {@code ".strmat"}.
+     * @return the identifiers found, including the extension, across every source.
+     * @throws IOException if a source cannot be walked.
+     */
+    Set<Identifier> listAssets(String directory, String extension) throws IOException;
+
     List<AddonPack> packs();
 
     /**

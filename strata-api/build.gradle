@@ -1,30 +1,335 @@
 // strata-api/build.gradle
-// strata-api is the public contract surface for the engine: interfaces,
-// events, and registries. It contains no concrete implementation and no
-// boot logic — it is what Plugins (and strata-core) compile against.
+// Two things live here, and the split between them is load-bearing.
+//
+//   engine.strata.api     the public contract surface: interfaces, events,
+//                         registries, data and version types. What addons
+//                         compile against, and the only thing they should see.
+//   engine.strata.loader  the bootstrap: KnotClassLoader, Mixin, the plugin DAG.
+//                         Ships in the same jar because the loader is what
+//                         installs the API's service holders, but it is not part
+//                         of the contract.
+//
+// 'jar' is an ordinary library jar, because strata-core depends on it. The
+// launchable single-file artifact is 'fatJar'; see the packaging section below for
+// why those cannot be the same task.
 plugins {
     id 'java-library'
+    id 'application'
 }
 
 dependencies {
-    // ASM core — exposed as api so loader and plugins share the same version
-    api 'org.ow2.asm:asm:9.6'
-    api 'org.ow2.asm:asm-commons:9.6'
-    api 'org.ow2.asm:asm-tree:9.6'
-    api 'org.ow2.asm:asm-util:9.6'
-
-    // Log4j2 API only — implementation provided at runtime by the loader
+    /*
+     * Log4j2 API only — the sole 'api' dependency, and deliberately so.
+     *
+     * Anything declared 'api' here lands on every addon's compile classpath.
+     * Everything below is 'implementation', which keeps ASM, Mixin and Guava off
+     * that classpath even though they now sit in this module: an addon has no
+     * business seeing a bytecode library, and the fact that the loader ships
+     * alongside the contract must not change what the contract exposes.
+     */
     api 'org.apache.logging.log4j:log4j-api:2.22.1'
 
-    // JUnit 5 for unit tests
-    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    // SpongePowered Mixin — the bytecode transformer framework
+    implementation 'org.spongepowered:mixin:0.8.5'
+
+    /*
+     * Mixin 0.8.5 declares Guava and ASM as provided/optional, expecting the host
+     * (normally a Minecraft launcher) to supply them, so Gradle does not pull them
+     * transitively. The loader is that host here, so they are added explicitly;
+     * without Guava, MixinBootstrap fails with NoClassDefFoundError on
+     * com.google.common.base.Strings during service initialisation.
+     */
+    implementation 'com.google.guava:guava:33.2.1-jre'
+    implementation 'org.ow2.asm:asm:9.9'
+    implementation 'org.ow2.asm:asm-tree:9.9'
+    implementation 'org.ow2.asm:asm-commons:9.9'
+    implementation 'org.ow2.asm:asm-util:9.9'
+
+    // Log4j2 full runtime; the API above is what addons see.
+    implementation 'org.apache.logging.log4j:log4j-core:2.22.1'
+    implementation 'org.apache.logging.log4j:log4j-slf4j2-impl:2.22.1'
+
+    // Gson for JSON parsing of plugin manifests / game manifests
+    implementation 'com.google.code.gson:gson:2.10.1'
 }
 
+// ===============================================================
+// Mixin probe
+// ===============================================================
+/*
+ * A miniature plugin - one target class, one mixin against it, and a mixins.json -
+ * built as a real jar so the mixin tests can hand it to the Knot loader exactly as the
+ * loader is handed a plugin at boot.
+ *
+ * It is a source set rather than classes generated at test time because the thing under
+ * test is bytecode: the probe must be compiled by the same toolchain the engine is, and
+ * arrive as a jar rather than as loose classes on a classpath that is already visible.
+ */
+sourceSets {
+    mixinProbe
+}
+
+dependencies {
+    mixinProbeCompileOnly 'org.spongepowered:mixin:0.8.5'
+    // A mixin config plugin is handed ASM trees, exactly as an addon's would be.
+    mixinProbeCompileOnly 'org.ow2.asm:asm-tree:9.9'
+}
+
+tasks.register('mixinProbeJar', Jar) {
+    group = 'verification'
+    description = 'Packages the mixin probe plugin used by the mixin tests.'
+    archiveClassifier = 'mixin-probe'
+    destinationDirectory = layout.buildDirectory.dir('mixin-probe')
+    from sourceSets.mixinProbe.output
+}
+
+// ===============================================================
+// Engine version
+// ===============================================================
+/*
+ * The engine's version is declared once, by 'version' in the root build.gradle, and
+ * everything else is derived from it.
+ *
+ * BuildInfo used to be a hand-typed constant whose own documentation claimed it was
+ * injected by the build. It was not, and the copy in strata-core's strata.plugin.json
+ * had already drifted away from it - which matters, because plugin dependency
+ * resolution compares against that file rather than against this constant. A version an
+ * addon resolves against must not be a second thing somebody has to remember to update.
+ *
+ * strata-core filters the same property into its manifest; see its processResources.
+ */
+def generatedVersionDir = layout.buildDirectory.dir('generated/sources/version/java/main')
+
+tasks.register('generateBuildInfo') {
+    group = 'build'
+    description = 'Writes BuildInfo.java from the project version.'
+
+    def engineVersion = project.version.toString()
+    def outputDir = generatedVersionDir
+    inputs.property('engineVersion', engineVersion)
+    outputs.dir(outputDir)
+
+    doLast {
+        def packageDir = new File(outputDir.get().asFile, 'engine/strata/loader')
+        packageDir.mkdirs()
+        new File(packageDir, 'BuildInfo.java').text =
+'''package engine.strata.loader;
+
+/**
+ * Generated from the project version by the build. Do not edit: the source is the
+ * <code>version</code> declared in the root build.gradle, which also stamps the jar
+ * manifest and the base plugin's descriptor.
+ */
+public final class BuildInfo {
+
+    /** The engine build's version, in the form a {@code VersionRange} compares against. */
+    public static final String VERSION = "''' + engineVersion + '''";
+
+    private BuildInfo() {
+    }
+}
+'''
+    }
+}
+
+sourceSets.main.java.srcDir generateBuildInfo
+
+application {
+    mainClass = 'engine.strata.loader.StrataMain'
+    // Mixin agent flags and the reflective access ASM requires
+    applicationDefaultJvmArgs = [
+            '-Dmixin.debug.verbose=true',
+            '-Dmixin.debug.export=true',
+            '--add-opens=java.base/java.lang=ALL-UNNAMED',
+            '--add-opens=java.base/java.lang.reflect=ALL-UNNAMED',
+            '--add-opens=java.base/java.net=ALL-UNNAMED',
+            '--add-opens=java.base/sun.security.util=ALL-UNNAMED',
+            '--sun-misc-unsafe-memory-access=allow'
+    ]
+}
+
+// ===============================================================
+// Developer Run
+// ===============================================================
+/*
+ * A configuration that puts strata-core on the RUNTIME classpath only. This
+ * module never compiles against core — the dependency runs the other way — but in
+ * developer mode core must be resolvable at runtime so its strata.plugin.json and
+ * entrypoint classes load as the built-in base plugin. 'runDev' launches with
+ * '--dev', so the working directory becomes the instance root and no packaged
+ * game.zip is required.
+ */
+configurations {
+    devRuntime {
+        extendsFrom runtimeClasspath
+    }
+}
+
+dependencies {
+    devRuntime project(':strata-core')
+}
+
+def isMacOs = System.getProperty('os.name').toLowerCase().contains('mac')
+
+tasks.register('runDev', JavaExec) {
+    group = 'application'
+    description = 'Runs the loader in developer mode with strata-core on the runtime classpath.'
+    mainClass = 'engine.strata.loader.StrataMain'
+    classpath = sourceSets.main.output + configurations.devRuntime
+    args '--dev'
+    /*
+     * Run from the repository root, not this module's directory, so the developer
+     * 'run' instance folder is created at the workspace root where it is easy to
+     * find and ignore, rather than nested inside a module.
+     */
+    workingDir = rootProject.projectDir
+    jvmArgs = application.applicationDefaultJvmArgs + ['--enable-native-access=ALL-UNNAMED']
+    /*
+     * Forwarded to the game rather than kept by Gradle: '-Dstrata.latency=120:30' runs
+     * the loopback with a simulated delay, which is the only way the prediction
+     * correction path executes without a socket.
+     */
+    if (project.hasProperty('latency')) {
+        systemProperty 'strata.latency', project.property('latency')
+    }
+    /*
+     * Pool sizes, forwarded the same way: '-PmeshWorkers=1 -PgenWorkers=1' runs the
+     * single-threaded shape the pools replaced, which is how their benefit is measured
+     * rather than assumed.
+     */
+    if (project.hasProperty('meshWorkers')) {
+        systemProperty 'strata.workers.mesh', project.property('meshWorkers')
+    }
+    if (project.hasProperty('genWorkers')) {
+        systemProperty 'strata.workers.gen', project.property('genWorkers')
+    }
+    /*
+     * '-Pvalidation' turns on the Vulkan validation layers, and with them the
+     * synchronisation validation that catches a draw reading what a transfer is still
+     * writing. Slow on purpose; this is a debugging run, not a play session.
+     */
+    if (project.hasProperty('validation')) {
+        systemProperty 'strata.validation', 'true'
+        environment 'VK_LAYER_ENABLES', 'VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT'
+    }
+    /*
+     * '-Pconnect=127.0.0.1:25566' joins a server in another process instead of hosting
+     * one. Nothing above the transport changes; the client simply builds a socket.
+     */
+    if (project.hasProperty('connect')) {
+        systemProperty 'strata.connect', project.property('connect')
+    }
+    if (isMacOs) {
+        jvmArgs += ['-XstartOnFirstThread']
+    }
+}
+
+/*
+ * The same boot, ending in the server stage instead of the client one. No window, no
+ * Vulkan device and no -XstartOnFirstThread, because nothing here touches GLFW.
+ *
+ * standardInput is wired to the real console so 'stop' works; without it the process gets
+ * an empty stdin, reads end-of-input immediately and has no way to be asked to save.
+ */
+tasks.register('runServer', JavaExec) {
+    group = 'application'
+    description = 'Runs a headless dedicated server in developer mode.'
+    mainClass = 'engine.strata.loader.StrataMain'
+    classpath = sourceSets.main.output + configurations.devRuntime
+    args '--dev', '--server'
+    workingDir = rootProject.projectDir
+    jvmArgs = application.applicationDefaultJvmArgs + ['--enable-native-access=ALL-UNNAMED']
+    standardInput = System.in
+}
+
+// ===============================================================
+// Packaging
+// ===============================================================
+/*
+ * The ordinary jar stays ordinary.
+ *
+ * strata-core compiles and tests against this module, so whatever 'jar' produces
+ * lands on those classpaths. Bundling dependencies into it breaks that outright:
+ * several of them ship signed, and a signature stops verifying the moment its
+ * contents are merged into another archive, so every consumer fails to load a
+ * class with "Invalid signature file digest". A module other projects depend on
+ * publishes a library jar; the launchable artifact is a separate one.
+ */
 jar {
     manifest {
         attributes(
-            'Implementation-Title': 'StrataAPI',
-            'Implementation-Version': project.version
+                'Implementation-Title':   'StrataEngine',
+                'Implementation-Version': project.version
         )
     }
+}
+
+/*
+ * The launchable artifact: everything needed to start the engine from a single
+ * file. Fat (shadow-style) without the shadow plugin, so the project stays free of
+ * extra plugins.
+ */
+tasks.register('fatJar', Jar) {
+    group = 'build'
+    description = 'Builds the launchable jar with every runtime dependency bundled.'
+    archiveClassifier = 'all'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+
+    /*
+     * The 'from' block reads runtimeClasspath. Declaring the dependency makes the
+     * producing tasks explicit inputs; without it Gradle rejects the task, since
+     * nothing would guarantee those jars existed first.
+     */
+    dependsOn configurations.runtimeClasspath
+
+    manifest {
+        attributes(
+                'Main-Class':             'engine.strata.loader.StrataMain',
+                'Implementation-Title':   'StrataEngine',
+                'Implementation-Version': project.version,
+                // Mixin requires the tweaker on the classpath manifest
+                'MixinConfigs':           ''   // populated by individual plugins at runtime
+        )
+    }
+
+    from sourceSets.main.output
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    }
+
+    /*
+     * Signed dependencies carry their signatures in META-INF. Those cover the
+     * original archive, so once the classes are repacked here the digests no longer
+     * match and the JVM refuses to load anything from the jar. Dropping the
+     * signature files is what makes a merged jar loadable at all.
+     */
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/*.EC'
+}
+
+tasks.named('build') {
+    dependsOn 'fatJar'
+}
+
+/*
+ * A fresh JVM per test class.
+ *
+ * Two API surfaces are intentionally one-way process-wide switches — the registry
+ * backing-store provider (Registry.init, which refuses a second call) and the
+ * event registration boundary (EventFactory.closeRegistration, which has no
+ * reopen). Neither can be undone, so without forking, one test class flipping a
+ * switch would dictate results for every class scheduled after it. The class count
+ * here is small enough that the fork cost is irrelevant.
+ */
+test {
+    forkEvery = 1
+
+    /*
+     * The probe jar is handed to the tests by path, never by classpath. If probe.Target
+     * were resolvable from the test classpath the Knot loader would not be the only way
+     * to reach it, and the mixin tests could pass against an untransformed copy loaded
+     * from somewhere else entirely.
+     */
+    dependsOn tasks.named('mixinProbeJar')
+    systemProperty 'strata.test.mixinProbeJar',
+            tasks.named('mixinProbeJar').flatMap { it.archiveFile }.get().asFile.absolutePath
 }

@@ -1,7 +1,7 @@
 package engine.helios.physics.dynamic;
 
 import engine.helios.physics.core.PhysicsConfig;
-import engine.strata.core.util.CoreLogger;
+import engine.strata.common.util.CoreLogger;
 import org.apache.logging.log4j.Logger;
 
 // ===============================================================
@@ -66,7 +66,7 @@ public final class PlayerManipulator {
         heldBody = body;
         heldBody.held = true;
         heldBody.sleepTracker.wake();
-        LOG.debug("[PlayerManipulator] - Grab - Body {}", body.getId());
+        LOG.debug("Grabbed body {}", body.getId());
         return true;
     }
 
@@ -83,7 +83,7 @@ public final class PlayerManipulator {
     public void release() {
         if (heldBody != null) {
             heldBody.held = false;
-            LOG.debug("[PlayerManipulator] - Release - Body {}", heldBody.getId());
+            LOG.debug("Body {}", heldBody.getId());
         }
         heldBody = null;
     }
@@ -100,7 +100,7 @@ public final class PlayerManipulator {
         if (heldBody == null) return;
         heldBody.held = false;
         heldBody.applyImpulse(lookDirX * speed, lookDirY * speed, lookDirZ * speed);
-        LOG.debug("[PlayerManipulator] - Throw - speed={} body={}", speed, heldBody.getId());
+        LOG.debug("speed={} body={}", speed, heldBody.getId());
         heldBody = null;
     }
 
@@ -160,7 +160,7 @@ public final class PlayerManipulator {
         double dist = Math.sqrt(errX*errX + errY*errY + errZ*errZ);
         if (dist > MAX_HOLD_DISTANCE) {
             release();
-            LOG.debug("[PlayerManipulator] - Disconnect - dist={:.2f}", dist);
+            LOG.debug("dist={:.2f}", dist);
             return false;
         }
 

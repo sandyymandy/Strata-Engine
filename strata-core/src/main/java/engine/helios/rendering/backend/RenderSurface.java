@@ -52,6 +52,16 @@ public interface RenderSurface {
     void pollEvents();
 
     /**
+     * Brings this surface to the front and gives it input focus.
+     *
+     * <p>Call this once the engine is fully initialized and about to start its
+     * frame loop, not at window creation: a window that is shown but whose event
+     * queue is not yet being pumped is not a window the platform will reliably hand
+     * the foreground to.
+     */
+    void focus();
+
+    /**
      * Blocks until the surface has a non-zero framebuffer area again. Used to
      * park the render loop while the window is minimized rather than spinning on
      * zero-extent swapchain recreation.

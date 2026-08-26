@@ -1,6 +1,6 @@
 package engine.helios.physics.threading;
 
-import engine.strata.core.util.CoreLogger;
+import engine.strata.common.util.CoreLogger;
 import org.apache.logging.log4j.Logger;
 
 import java.util.List;
@@ -42,7 +42,7 @@ public final class PhysicsExecutor {
                 ForkJoinPool.defaultForkJoinWorkerThreadFactory,
                 null,   // uncaught exception handler — let ForkJoin default handle it
                 true);  // asyncMode = FIFO submission order
-        LOG.info("[PhysicsExecutor] - Init - {} worker threads", workerCount);
+        LOG.info("{} worker threads", workerCount);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -86,6 +86,6 @@ public final class PhysicsExecutor {
     /** Shuts down the pool. Blocks until all in-flight tasks complete. */
     public void shutdown() {
         pool.shutdown();
-        LOG.info("[PhysicsExecutor] - Shutdown - Thread pool released");
+        LOG.info("Thread pool released");
     }
 }

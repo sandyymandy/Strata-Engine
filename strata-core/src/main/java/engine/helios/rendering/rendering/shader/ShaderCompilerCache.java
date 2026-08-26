@@ -68,14 +68,14 @@ public final class ShaderCompilerCache {
     public ShaderCompilerCache(Path cacheDirectory) {
         if (cacheDirectory == null) {
             throw new RenderInitException(
-                    "[ShaderCompiler] - Error - A cache directory Path is required; "
+                    "A cache directory Path is required; "
                             + "bind one via the instance's context-managed file system");
         }
         try {
             Files.createDirectories(cacheDirectory);
         } catch (IOException e) {
             throw new RenderInitException(
-                    "[ShaderCompiler] - Error - Could not create shader cache directory "
+                    "Could not create shader cache directory "
                             + cacheDirectory, e);
         }
         this.cacheDirectory = cacheDirectory;
@@ -83,11 +83,11 @@ public final class ShaderCompilerCache {
         this.compiler = shaderc_compiler_initialize();
         if (compiler == 0L) {
             throw new RenderInitException(
-                    "[ShaderCompiler] - Error - shaderc_compiler_initialize returned NULL; "
+                    "shaderc_compiler_initialize returned NULL; "
                             + "the shaderc native library failed to load");
         }
 
-        LOG.status("Init", "Shader compiler cache ready at {}", cacheDirectory);
+        LOG.info("Shader compiler cache ready at {}", cacheDirectory);
     }
 
     // ===============================================================
@@ -120,7 +120,7 @@ public final class ShaderCompilerCache {
         if (Files.isRegularFile(diskEntry)) {
             ByteBuffer fromDisk = readFromDisk(diskEntry, shader, stage);
             memoryCache.put(key, fromDisk);
-            LOG.debug("Cache", "Loaded cached SPIR-V for {} {} from disk", shader, stage);
+            LOG.debug("Loaded cached SPIR-V for {} {} from disk", shader, stage);
             return fromDisk.duplicate().order(ByteOrder.nativeOrder());
         }
 
@@ -154,7 +154,7 @@ public final class ShaderCompilerCache {
             if (status != shaderc_compilation_status_success) {
                 String message = shaderc_result_get_error_message(result);
                 throw new RenderInitException(
-                        "[ShaderCompiler] - Error - Failed to compile " + fileName
+                        "Failed to compile " + fileName
                                 + " (status " + status + "): " + message);
             }
 
@@ -162,7 +162,7 @@ public final class ShaderCompilerCache {
             ByteBuffer spirv = shaderc_result_get_bytes(result);
             if (spirv == null || length == 0) {
                 throw new RenderInitException(
-                        "[ShaderCompiler] - Error - shaderc produced empty SPIR-V for " + fileName);
+                        "shaderc produced empty SPIR-V for " + fileName);
             }
 
             ByteBuffer owned = ByteBuffer.allocateDirect((int) length)
@@ -170,7 +170,7 @@ public final class ShaderCompilerCache {
             owned.put(spirv.duplicate());
             owned.flip();
 
-            LOG.status("Compile", "Compiled {} to {} bytes of SPIR-V", fileName, length);
+            LOG.info("Compiled {} to {} bytes of SPIR-V", fileName, length);
             return owned;
         } finally {
             shaderc_result_release(result);
@@ -199,7 +199,7 @@ public final class ShaderCompilerCache {
             return buffer;
         } catch (IOException e) {
             throw new RenderInitException(
-                    "[ShaderCompiler] - Error - Failed to read cached SPIR-V for "
+                    "Failed to read cached SPIR-V for "
                             + shader + " " + stage + " from " + entry, e);
         }
     }
@@ -209,7 +209,7 @@ public final class ShaderCompilerCache {
             byte[] bytes = new byte[spirv.remaining()];
             spirv.duplicate().get(bytes);
             Files.write(entry, bytes);
-            LOG.debug("Cache", "Cached compiled SPIR-V for {} {} at {}", shader, stage, entry);
+            LOG.debug("Cached compiled SPIR-V for {} {} at {}", shader, stage, entry);
         } catch (IOException e) {
             /*
              * A failure to persist the cache entry does not invalidate the
@@ -217,7 +217,7 @@ public final class ShaderCompilerCache {
              * currently in flight is unaffected. The next request simply
              * recompiles rather than reading a disk entry.
              */
-            LOG.warn("Cache", "Could not persist SPIR-V cache entry {} for {} {}: {}",
+            LOG.warn("Could not persist SPIR-V cache entry {} for {} {}: {}",
                     entry, shader, stage, e.getMessage());
         }
     }
@@ -250,7 +250,7 @@ public final class ShaderCompilerCache {
             return HexFormat.of().formatHex(hash, 0, 8);
         } catch (NoSuchAlgorithmException e) {
             throw new RenderInitException(
-                    "[ShaderCompiler] - Error - SHA-256 is unavailable on this JVM", e);
+                    "SHA-256 is unavailable on this JVM", e);
         }
     }
 
@@ -267,6 +267,6 @@ public final class ShaderCompilerCache {
         if (compiler != 0L) {
             shaderc_compiler_release(compiler);
         }
-        LOG.status("Shutdown", "Shader compiler cache released");
+        LOG.info("Shader compiler cache released");
     }
 }

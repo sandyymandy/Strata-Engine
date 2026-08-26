@@ -1,19 +1,19 @@
 {
   "materials": {
     "top": {
-      "albedo":    "strata:textures/blocks/grass_top",
-      "roughness": 0.90,
-      "metallic":  0.0
+      "albedo": "strata:textures/blocks/grass/top",
+      "roughness": 0.9,
+      "metallic": 0.0
     },
     "side": {
-      "albedo":    "strata:textures/blocks/grass_side",
-      "roughness": 0.90,
-      "metallic":  0.0
+      "albedo": "strata:textures/blocks/grass/side",
+      "roughness": 0.9,
+      "metallic": 0.0
     },
     "bottom": {
-      "albedo":    "strata:textures/blocks/dirt",
+      "albedo": "strata:textures/blocks/dirt/all",
       "roughness": 0.95,
-      "metallic":  0.0
+      "metallic": 0.0
     }
   }
 }

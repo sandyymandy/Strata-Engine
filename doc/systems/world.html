@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World &amp; blocks — Strata Engine</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="shell">
+
+<nav class="side">
+    <a class="home" href="../index.html">Strata Engine</a>
+    <span class="tag">Engine documentation</span>
+    <div class="cols">
+        <h4>Start here</h4>
+        <a href="../index.html">Overview</a>
+        <a href="addons.html">API &amp; addons</a>
+
+        <h4>Systems</h4>
+        <a href="rendering.html">Helios renderer</a>
+        <a class="here" href="world.html">World &amp; blocks</a>
+        <a href="physics.html">Physics</a>
+        <a href="entities.html">Entities &amp; animation</a>
+        <a href="networking.html">Networking</a>
+        <a href="data.html">Data-driven content</a>
+        <a href="versioning.html">Versioning</a>
+        <a href="toolkit.html">Blockbench toolkit</a>
+    </div>
+</nav>
+
+<main>
+
+<h1>World &amp; blocks</h1>
+<p class="path">engine.strata.common.world</p>
+<p class="lede">A fully 3D chunked voxel world: paletted storage, region files,
+type-owned block behaviour, and columnar per-block data. All of it runs headless.</p>
+
+<h2>Geometry of the world</h2>
+
+<table>
+<tr><th>Unit</th><th>Size</th><th>Notes</th></tr>
+<tr><td>Chunk</td><td>32&sup3; blocks</td><td>Cubic. The world is chunked on all three axes, not just two.</td></tr>
+<tr><td>Section</td><td>32&sup3;</td><td>Addressed by <code>SectionPos</code>.</td></tr>
+<tr><td>Region</td><td>a file of chunks</td><td>4096 eight-byte header entries, 4 KiB sectors.</td></tr>
+</table>
+
+<pre><code>engine.strata.common.world
+├── block/            Block, BlockState, Properties, FaceMaterial
+│   ├── behaviour/    BlockBehaviour and its dispatchers
+│   ├── data/         BlockDataChannel, ChunkBlockData — columnar per-block data
+│   └── model/        BlockModelLoader, BlockStateModelLoader, StrmatLoader
+├── chunk/            Chunk, ChunkManager, PalettedContainer, BitStorage
+└── storage/          RegionFile, ChunkCodec, WorldData, WorldStorage</code></pre>
+
+<h2>Blocks and states</h2>
+
+<p>A <code>Block</code> is a registered type. A <code>BlockState</code> is one
+combination of its properties, interned and compared by identity.</p>
+
+<pre><code>Block.builder(Identifier.of("myaddon:stone")).fullBlock().build();
+Block.builder(Identifier.of("myaddon:stair")).collisionFromModel().build();</code></pre>
+
+<div class="caution">
+<p><b>A block's numeric id is its declaration order</b>, and that id is what chunk
+storage records per voxel. Inserting a block renumbers everything after it and
+reinterprets every saved chunk. Append only.</p>
+</div>
+
+<p>A block declares no materials: its appearance comes entirely from its JSON model,
+resolved once during boot after the resource system exists and before any material is
+baked or chunk meshed.</p>
+
+<h3>Behaviour belongs to the type</h3>
+
+<p>Not to a per-block object. A conveyor's logic is one <code>BlockBehaviour</code>
+instance shared by every conveyor in the world; what differs per position is
+<em>data</em>, and that lives in a channel.</p>
+
+<pre><code>BlockContactDispatcher   ← something touched this block
+BlockUpdateDispatcher    ← a neighbour changed</code></pre>
+
+<p><b>Ticking is opt-in</b>, never a global walk over every block in a chunk.</p>
+
+<h3>Per-block data is columnar</h3>
+
+<p><code>BlockDataChannel</code> stores a named column across a chunk rather than an
+object per block. A million blocks with a two-byte value each is two megabytes as a
+column and a heap disaster as objects.</p>
+
+<h2>Chunk storage</h2>
+
+<p><code>PalettedContainer</code> holds a palette of distinct states plus
+<code>BitStorage</code> indices packed at exactly the width the palette needs. A chunk
+of one block type costs a palette of one and one bit per voxel.</p>
+
+<pre><code>Chunk.SIZE == 32                      // blocks per axis
+chunk.getBlockState(x, y, z)
+chunk.setBlockState(x, y, z, state)</code></pre>
+
+<p><code>ChunkSnapshot</code> is the immutable read view — what the mesher and the
+network path take, so neither races a mutation.</p>
+
+<h2>Persistence</h2>
+
+<pre><code>world.strdat        world metadata: seed, spawn, timestamps, the version manifest
+&lt;x&gt;.&lt;z&gt;.strregion   a region container of chunk payloads</code></pre>
+
+<table>
+<tr><th>Piece</th><th>Format</th><th>Version</th></tr>
+<tr><td><code>WorldData</code></td><td><code>world.strdat</code></td><td><code>SaveVersion.WORLD</code>, currently 2</td></tr>
+<tr><td><code>RegionFile</code></td><td>header + 4 KiB sectors, copy-on-write</td><td><code>SaveVersion.REGION</code>, 1</td></tr>
+<tr><td><code>ChunkCodec</code></td><td>palette + packed indices + section tail</td><td><code>SaveVersion.CHUNK</code>, 1</td></tr>
+</table>
+
+<p>The three version independently, because they change for their own reasons and
+coupling them would force a full world rewrite whenever any one moved. See
+<a href="versioning.html">Versioning</a>.</p>
+
+<div class="note">
+<p><b>Decoding is deferred.</b> A section nothing asks about is never parsed — which is
+also what lets data belonging to an uninstalled addon survive a load/save cycle
+byte-for-byte.</p>
+</div>
+
+<h2>Models</h2>
+
+<p>Block models are JSON, resolved through a parent chain, with materials either inline
+or referenced from a <code>.strmat</code>.</p>
+
+<pre><code>{
+  "parent": "strata:cube_all",
+  "materials": "strata:materials/blocks/grass",
+  "strata_format_version": 2
+}</code></pre>
+
+<p>Or with materials declared inline:</p>
+
+<pre><code>"materials": {
+  "top": {
+    "albedo":    "strata:textures/blocks/grass/top",
+    "roughness": 0.3,
+    "metallic":  0.0,
+    "normals":   "strata:textures/blocks/grass/top_normal"
+  },
+  "bottom": { "albedo": "strata:textures/blocks/dirt/all" }
+}</code></pre>
+
+<p>A plain string value is accepted for backwards compatibility and produces an
+albedo-only material; alias references such as <code>"particle": "#top"</code> work.
+Built-in archetypes (<code>strata:cube</code>, <code>strata:cube_all</code>,
+<code>strata:cube_bottom_top</code>, <code>strata:air</code>) are code-generated
+fallbacks when no JSON is found.</p>
+
+<p>Lookup order for every identifier: the resource manager (addon packs) first, then the
+context class loader — which covers the engine's own built-in assets in dev and
+production without manifest changes.</p>
+
+<h2>Meshing and LOD</h2>
+
+<p>Meshing is a client concern and lives under <code>client.render.mesh</code>; the
+world hands out snapshots and knows nothing about it. Beyond full-detail chunk range,
+<code>client.render.lod</code> draws coarse sections requested from the server with
+<code>LodRequestSBPacket</code> — the client asks, the server generates, and the client
+never generates terrain itself.</p>
+
+<div class="caution">
+<p><b>A client mirror never generates.</b> It receives. A mirror that generated terrain
+would be deciding what the world contains, which is the server's job — the seed is
+carried to the client for effects that key off it, never to generate with.</p>
+</div>
+
+<footer>
+Chunk layer design, the data-container work and the behaviour/data split are covered in
+<code>AI info/StrataEngine_Roadmap.md</code> sections 4 and 5.
+</footer>
+
+</main>
+</div>
+</body>
+</html>

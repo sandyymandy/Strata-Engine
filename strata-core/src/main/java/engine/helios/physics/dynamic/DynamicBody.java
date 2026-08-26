@@ -4,9 +4,9 @@ import engine.helios.physics.core.PhysicsConfig;
 import engine.helios.physics.material.PhysicsMaterialType;
 import engine.helios.physics.voxel.BlockShapeCache;
 import engine.helios.physics.voxel.SurfaceMaterialProbe;
-import engine.strata.core.util.math.AABB;
-import engine.strata.core.world.SpatialObject;
-import engine.strata.core.world.World;
+import engine.strata.common.util.math.AABB;
+import engine.strata.common.world.SpatialObject;
+import engine.strata.common.world.World;
 
 import java.util.List;
 import java.util.UUID;
@@ -83,14 +83,14 @@ public final class DynamicBody extends SpatialObject {
 
     /**
      * Untyped game-layer data attached at spawn. For dropped items this holds
-     * the {@link engine.strata.core.item.ItemStack}. The physics engine never
+     * the {@link engine.strata.common.item.ItemStack}. The physics engine never
      * reads this field.
      */
     private Object userData;
 
     /**
      * Optional custom interaction behaviour. When non-null, the
-     * {@link engine.strata.core.interaction.InteractionManager} calls
+     * {@link engine.strata.common.interaction.InteractionManager} calls
      * {@link Interactable#onInteract} instead of the default pickup.
      */
     private Interactable interactable;

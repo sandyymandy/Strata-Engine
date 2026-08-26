@@ -1,0 +1,11 @@
+{
+  "strata_format_version": 2,
+  "materials": "stratatest:materials/blocks/versioned",
+  "elements": [
+    {
+      "from": [0, 0, 0],
+      "to": [32, 32, 32],
+      "faces": { "up": { "texture": "#all" } }
+    }
+  ]
+}

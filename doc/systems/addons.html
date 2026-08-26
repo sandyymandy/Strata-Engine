@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API &amp; addons — Strata Engine</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="shell">
+
+<nav class="side">
+    <a class="home" href="../index.html">Strata Engine</a>
+    <span class="tag">Engine documentation</span>
+    <div class="cols">
+        <h4>Start here</h4>
+        <a href="../index.html">Overview</a>
+        <a class="here" href="addons.html">API &amp; addons</a>
+
+        <h4>Systems</h4>
+        <a href="rendering.html">Helios renderer</a>
+        <a href="world.html">World &amp; blocks</a>
+        <a href="physics.html">Physics</a>
+        <a href="entities.html">Entities &amp; animation</a>
+        <a href="networking.html">Networking</a>
+        <a href="data.html">Data-driven content</a>
+        <a href="versioning.html">Versioning</a>
+        <a href="toolkit.html">Blockbench toolkit</a>
+    </div>
+</nav>
+
+<main>
+
+<h1>API &amp; addons</h1>
+<p class="path">engine.strata.api &middot; engine.strata.loader</p>
+<p class="lede">What an addon may touch, how it is loaded, and the shared vocabulary —
+identifiers, registries, data containers, events — that the rest of the engine is built
+out of.</p>
+
+<h2>Identifiers</h2>
+
+<p>Everything nameable is named the same way: <code>namespace:path</code>.</p>
+
+<pre><code>Identifier.of("myaddon:copper_ore")
+Identifier.of("myaddon", "models/entities/golem")
+Identifier.ofEngine("stone")                // → strata:stone</code></pre>
+
+<p>An invalid identifier throws <code>InvalidIdentifierException</code> rather than being
+silently normalised. Assets resolve to a path under <code>assets/</code>, which is how a
+model finds its skin and its clips without either file naming the other.</p>
+
+<h2>Registries</h2>
+
+<p>Type-safe, immutable after initialisation, and looked up by identifier.</p>
+
+<pre><code>Registries.BLOCK          // Registry&lt;Block&gt;
+Registries.ITEM           // Registry&lt;Item&gt;
+Registries.ENTITY_KEY     // Registry&lt;EntityKey&lt;?&gt;&gt;
+Registries.PACKET         // Registry&lt;PacketSpec&lt;?, ?&gt;&gt;
+Registries.CONFIG         // Registry&lt;Config&gt;
+Registries.COMMAND_ARGUMENT</code></pre>
+
+<div class="caution">
+<p><b>Block numeric ids are handed out in declaration order</b> and are what chunk
+storage records per voxel. Moving a declaration in <code>BlockRegistry</code> renumbers
+every block after it and reinterprets every saved chunk. Append; never insert.</p>
+</div>
+
+<h2>Entrypoints</h2>
+
+<p>An addon declares entrypoints in its manifest; the loader invokes them in order.</p>
+
+<table>
+<tr><th>Entrypoint</th><th>Runs</th><th>For</th></tr>
+<tr><td><code>PreLaunchEntrypoint</code></td><td>Before the classloader boundary closes</td><td>Early loader setup, bytecode work</td></tr>
+<tr><td><code>InitializationEntrypoint</code></td><td>Core module configuration</td><td>Registering blocks, items, packets</td></tr>
+<tr><td><code>PluginEntrypoint</code></td><td>General addon logic</td><td>Most things</td></tr>
+<tr><td><code>ClientEntrypoint</code></td><td>Client only</td><td>Rendering, input, UI</td></tr>
+<tr><td><code>ServerEntrypoint</code></td><td>Server only</td><td>Commands, world logic</td></tr>
+</table>
+
+<div class="note">
+<p>Registration order is load-bearing for anything with a numeric id or a sorted wire
+id. Register in <code>InitializationEntrypoint</code>, not lazily on first use.</p>
+</div>
+
+<h2>The manifest</h2>
+
+<p>One file at the root of an addon's jar, <code>strata.plugin.json</code>, and everything
+the loader knows about the addon before it runs a line of its code.</p>
+
+<pre><code>{
+  "schema_version": 1,
+  "id":             "myaddon:main",
+  "name":           "My Addon",
+  "version":        "1.0.0",
+  "description":    "Does a thing.",
+
+  "authors":        [ "Somebody" ],
+  "license":        "MIT",
+  "contact":        { "homepage": "https://example.com", "issues": "..." },
+  "icon":           "assets/myaddon/icon.png",
+
+  "depends":        { "strata:core": "&gt;=0.1.0-alpha" },
+  "recommends":     { "someaddon:main": "*" },
+  "breaks":         { "oldaddon:main": "&lt;2.0.0" },
+
+  "mixins":         [ "myaddon.mixins.json" ],
+  "access_widener": "myaddon.accesswidener",
+  "embedded_addon": "myaddon:assets",
+
+  "entrypoints": {
+    "initialization": [ "com.example.Init" ],
+    "myaddon:api":    [ "com.example.Extension" ]
+  },
+
+  "custom": { "anything": [ 1, 2, 3 ] }
+}</code></pre>
+
+<p><code>schema_version</code> says which descriptor shape this is. A file without one is
+read as version 1, so nothing written so far breaks; one declaring a version this build
+does not read fails the boot and says so, rather than being read with half its keys
+misunderstood.</p>
+
+<div class="note">
+<p><b>A pre-release sorts before its release.</b> The engine builds as
+<code>0.1.0-alpha</code>, so it does <em>not</em> satisfy <code>&gt;=0.1.0</code>. Declare
+<code>&gt;=0.1.0-alpha</code> or <code>*</code>.</p>
+</div>
+
+<h3>Custom values</h3>
+
+<p>The <code>custom</code> block is arbitrary JSON that the engine does not interpret, read
+back as a <code>DataContainer</code> — so an addon ships its own configuration without a
+second file, with typed accessors rather than a JSON tree to walk.</p>
+
+<pre><code>DataContainer custom = Plugins.find(Identifier.of("myaddon:main"))
+        .orElseThrow().custom();
+
+int tier = custom.getInt("tier");</code></pre>
+
+<p>One restriction: an array must hold one type. A <code>DataList</code> carries no
+per-element tag, so <code>[ 1, "two" ]</code> is refused by name at parse rather than
+quietly turned into strings.</p>
+
+<h2>Depending on other addons</h2>
+
+<p>Five blocks, and they mean five different things. Each maps an addon id to the versions
+the statement is about.</p>
+
+<table>
+<tr><th>Block</th><th>Means</th><th>When it is not met</th></tr>
+<tr><td><code>depends</code></td><td>Cannot run without it</td><td><b>Boot fails</b></td></tr>
+<tr><td><code>recommends</code></td><td>Better with it</td><td>Warning</td></tr>
+<tr><td><code>suggests</code></td><td>Worth knowing about</td><td>Nothing</td></tr>
+<tr><td><code>conflicts</code></td><td>Known to interact badly</td><td>Warning</td></tr>
+<tr><td><code>breaks</code></td><td>Known to be incompatible</td><td><b>Boot fails</b></td></tr>
+</table>
+
+<p><code>depends</code> and a met <code>recommends</code> also decide load order — that
+addon is initialised first. A soft ordering yields to a hard one: if the two disagree, the
+requirement wins and the preference is dropped, rather than a preference turning a
+perfectly satisfiable installation into a boot failure.</p>
+
+<div class="caution">
+<p><b><code>breaks</code> is about versions, not existence.</b>
+<code>"breaks": { "old:main": "&lt;2.0.0" }</code> says nothing at all about
+<code>old:main 2.1.0</code> being installed. That is the range meaning what it says.</p>
+</div>
+
+<h2>What else is loaded</h2>
+
+<p>A hard dependency goes in <code>depends</code> and the boot fails without it. Everything
+else — the <b>soft dependency</b>, where an addon does more when another is present and
+carries on when it is not — is asked here.</p>
+
+<pre><code>if (Plugins.isLoaded(Identifier.of("someaddon:main"))) {
+    SomeAddonBridge.register();
+}
+
+Plugins.find(id)          // Optional&lt;PluginInfo&gt;: name, version, authors, custom, ...
+Plugins.all()             // every loaded plugin, in load order
+Plugins.isDevelopment()   // running from a checkout rather than a packaged instance</code></pre>
+
+<div class="caution">
+<p><b>The guarded class must not be loaded when the answer is no.</b> A reference to a
+missing class fails when the enclosing class is verified, not when the branch runs, so put
+the integration in its own class — as <code>SomeAddonBridge</code> above — rather than in a
+field of the class doing the asking.</p>
+</div>
+
+<h3>Publishing an extension point</h3>
+
+<p>The four lifecycle entrypoints are the loader's to fire. A key an addon declares itself
+is how it lets <em>other</em> addons extend it: they name a class under that key in their
+own manifest, and the declaring addon collects them.</p>
+
+<pre><code>// in another addon's strata.plugin.json
+"entrypoints": { "myaddon:api": [ "com.example.Extension" ] }
+
+// in yours
+for (EntrypointHandle&lt;MyApi&gt; handle : Plugins.entrypoints("myaddon:api", MyApi.class)) {
+    handle.instance().extend(this);        // handle.provider() says which addon it was
+}</code></pre>
+
+<p>Instances are built once per key and reused, so two callers register against the same
+object rather than each getting a private copy of something meant to be shared.</p>
+
+<h2>Mixins</h2>
+
+<p>A mixin rewrites a class as it loads. It is how an addon changes behaviour the engine
+does not expose a hook for — and it is a scalpel, not a first resort: an event, an
+entrypoint or a registry entry is easier to keep working across engine versions.</p>
+
+<p>Three pieces. The mixin class:</p>
+
+<pre><code>package myaddon.mixin;
+
+@Mixin(ServerWorld.class)
+public class ServerWorldMixin {
+
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void onTick(CallbackInfo ci) {
+        // runs at the top of every world tick
+    }
+}</code></pre>
+
+<p>A config beside it, named in the addon's manifest under <code>"mixins"</code>:</p>
+
+<pre><code>{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "myaddon.mixin",
+  "mixins": [ "ServerWorldMixin" ]
+}</code></pre>
+
+<p>And Mixin on the compile classpath only. The engine keeps it off an addon's classpath
+deliberately, and supplies it at runtime:</p>
+
+<pre><code>compileOnly 'org.spongepowered:mixin:0.8.5'</code></pre>
+
+<div class="caution">
+<p><b>A mixin must not live in the same package as its target.</b> Mixin excludes a
+config's own package from transformation, so a mixin sitting beside the class it targets
+is never applied — and nothing says so. Put mixins in their own package, as
+<code>"package"</code> in the config above declares.</p>
+</div>
+
+<p>Everything the loader loads is transformed, the engine's own classes included, so a
+mixin may target engine internals as readily as another addon's. What it may not target
+is the loader itself or Mixin: <code>engine.strata.loader.*</code> and
+<code>org.spongepowered.asm.*</code> are excluded, because they are what does the
+transforming.</p>
+
+<div class="note">
+<p><b>Inside a mixin class, write plain Java.</b> Mixin 0.8.5 understands language
+features up to Java 13; the engine compiles at 25, so it logs a warning that the class
+version is higher than it supports and applies the mixin anyway. Records, sealed types
+and pattern switches inside a <em>mixin</em> class are asking for trouble — the classes
+it targets have no such limit.</p>
+</div>
+
+<h3>Conditional and sided mixins</h3>
+
+<p>A config may name an <code>IMixinConfigPlugin</code>, whose
+<code>shouldApplyMixin</code> decides per target — which is how a mixin is made conditional
+on something only the addon knows at runtime, such as another addon being present. A config
+may also list mixins under <code>"client"</code> or <code>"server"</code> instead of
+<code>"mixins"</code>, and those apply only on that side.</p>
+
+<pre><code>{
+  "package": "myaddon.mixin",
+  "plugin":  "myaddon.mixin.OnlyIfWanted",
+  "mixins":  [ "BothSidesMixin" ],
+  "client":  [ "HudMixin" ],
+  "server":  [ "TickMixin" ]
+}</code></pre>
+
+<p>The engine ships one mixin of its own, against <code>MixinSelfCheck</code>, and the
+base plugin verifies at every boot that it applied. If transformation ever stops working
+the engine says so on startup rather than leaving every addon's mixins silently inert.</p>
+
+<h2>Access wideners</h2>
+
+<p>Often the better tool. A mixin changes behaviour; wanting to read one private field is
+not that, and saying it with an injector costs an accessor mixin, a synthetic interface and
+a cast to express "let me see this". A widener says it directly.</p>
+
+<p>Name one file in the manifest under <code>access_widener</code>:</p>
+
+<pre><code>accessWidener v1 named
+
+accessible  class   engine/strata/common/world/World
+accessible  method  engine/strata/common/world/World  tickEntities  ()V
+mutable     field   engine/strata/common/world/World  seed          J</code></pre>
+
+<table>
+<tr><th>Verb</th><th>Applies to</th><th>Does</th></tr>
+<tr><td><code>accessible</code></td><td>class, method, field</td><td>Makes it public.</td></tr>
+<tr><td><code>extendable</code></td><td>class, method</td><td>Drops <code>final</code>; lifts a private method to protected.</td></tr>
+<tr><td><code>mutable</code></td><td>field</td><td>Drops <code>final</code>, so it can be written.</td></tr>
+</table>
+
+<p>Class names are in internal form, with slashes, and members carry their descriptor.
+Widening a member widens its owner too — a public method on a package-private class is
+still out of reach. Widening only ever loosens, so two addons opening the same class both
+get what they asked for and neither can narrow what the other opened.</p>
+
+<div class="note">
+<p>Wideners are applied before mixins, so a mixin targets the access an addon asked for
+rather than the access the source declared. There is no remapping and there never will be:
+the engine is its own source, so the header's namespace must be <code>named</code>.</p>
+</div>
+
+<h2>The boot sequence</h2>
+
+<ol>
+    <li><b>Boot.</b> <code>StrataMain</code> parses <code>--gameInstance &lt;path&gt;</code>
+        and binds a <code>FileManager</code> to that instance root.</li>
+    <li><code>GameSelector</code> finds <code>game.zip</code> at the instance root and
+        reads <code>game_manifest.json</code>.</li>
+    <li><code>PluginScanner</code> reads plugin metadata, turns dependency declarations
+        into <code>DependencyConstraint</code>s with <code>VersionRange</code>s, and
+        resolves them into a DAG via <code>PluginGraph</code>.</li>
+    <li><code>KnotClassLoader</code> and the Mixin engine form the class-loading
+        boundary; bytecode transformations are woven in memory.</li>
+    <li>Entrypoints fire: pre-launch, then initialization. The window and graphics
+        context are created here by base implementation plugins.</li>
+    <li><b>Load.</b> <code>EngineResourceManager</code> streams addon payloads through a
+        virtual folder rather than extracting them; data is compiled into registries;
+        textures, models and audio go to the GPU and system channels.</li>
+    <li><b>Hot-swap.</b> The loop pauses, mutable registry namespaces are flushed, and
+        the load phase re-runs across data and addons — without restarting the
+        classloader.</li>
+</ol>
+
+<div class="caution">
+<p><b>One game per instance.</b> Each instance directory holds exactly one
+<code>game.zip</code> at its root. The launcher provisions the directory, copies the
+chosen archive in under that exact name, and passes the path with
+<code>--gameInstance</code>.</p>
+</div>
+
+<h2>Data containers</h2>
+
+<p><code>DataContainer</code> is the engine's structured value type: named keys, typed
+accessors, and — importantly — <b>it preserves keys it does not recognise</b>. That is
+what lets an addon's data survive a load/save cycle byte-for-byte while the addon is
+uninstalled.</p>
+
+<pre><code>DataContainer data = DataContainer.create()
+        .putString("name", "crown")
+        .putInt("slot", 3)
+        .putCompound("nested", inner);
+
+DataCodec&lt;Cosmetics&gt; CODEC = DataCodec.of(
+        (value, out) -&gt; out.putCompound("cosmetics", value.toContainer()),
+        in -&gt; Cosmetics.fromContainer(in.getCompound("cosmetics")));</code></pre>
+
+<p>Columnar tables (<code>DataColumns</code>) exist for per-block data, where an object
+per entry would be the wrong shape entirely. Decoding is deferred: a section nothing
+asks about is never parsed.</p>
+
+<h2>Events</h2>
+
+<p><code>EventFactory</code> generates array-backed callbacks rather than polling, so a
+high-frequency event costs an array walk.</p>
+
+<pre><code>Event&lt;SomeCallback&gt; EVENT = EventFactory.createArrayBacked(...);
+EVENT.register(context -&gt; EventResult.PASS);</code></pre>
+
+<p><code>EventResult</code> lets a listener pass, consume, or veto.</p>
+
+<h2>Resources</h2>
+
+<p><code>ResourceManager</code> resolves an identifier to a stream, preferring addon
+packs and falling back to the classpath — so an addon can replace a shipped asset and a
+shipped asset needs no manifest entry.</p>
+
+<pre><code>InputStream in = RenderUtils.openAsset(
+        Identifier.of("strata", "models/entities/player.strentity"));</code></pre>
+
+<p>That helper is the client's; <code>ResourceProvider.resourceManager()</code> is the
+general form. Addons are streamed from a virtual folder rather than extracted to disk.</p>
+
+<h2>Blocks</h2>
+
+<pre><code>Block.builder(Identifier.of("myaddon:stone")).fullBlock().build();
+Block.builder(Identifier.of("myaddon:ice")).translucent().build();
+Block.builder(Identifier.of("myaddon:stair")).collisionFromModel().build();</code></pre>
+
+<p>A block declares no materials: appearance comes entirely from its JSON model, filled
+in once the resource system exists. Behaviour belongs to the type, not to a per-instance
+object — see <a href="world.html">World &amp; blocks</a>.</p>
+
+<h2>Logging</h2>
+
+<p>All logging routes through Log4j2 via <code>StrataLogger</code> /
+<code>CoreLogger</code>. Time, thread, level and class come from the layout, so a message
+is just a message — typing a component prefix into the call duplicates what the line
+already carries:</p>
+
+<pre><code>LOG.info("Loaded {} clip(s) from {}", clips.size(), file);
+
+[14:22:07] [main/INFO] (ClipLibrary) Loaded 3 clip(s) from player.stranim</code></pre>
+
+<h2>Failing</h2>
+
+<div class="caution">
+<p><b>Silent failures are forbidden.</b> If an initialisation, dependency or bytecode
+step fails, halt and throw a <code>StrataBootException</code> or a descriptive
+<code>RuntimeException</code> with actionable context. An asset that will not load is
+the one exception: it is reported once and skipped, because failing the whole client
+over one texture path is worse than drawing without it.</p>
+</div>
+
+<h2>Paths</h2>
+
+<p>Never hardcode a path or a separator. Use the NIO <code>Path</code> API, and get
+locations from the injected context services — <code>FileManagerContext</code>,
+<code>InstancePaths</code> — rather than assuming a layout.</p>
+
+<footer>
+The loader's internals and the launcher contract are specified in
+<code>AI info/Implementation Guide.md</code>.
+</footer>
+
+</main>
+</div>
+</body>
+</html>

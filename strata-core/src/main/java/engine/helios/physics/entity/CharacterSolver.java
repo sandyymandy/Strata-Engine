@@ -5,8 +5,8 @@ import engine.helios.physics.material.PhysicsMaterialType;
 import engine.helios.physics.math.SweepResult;
 import engine.helios.physics.voxel.BlockShapeCache;
 import engine.helios.physics.voxel.SurfaceMaterialProbe;
-import engine.strata.core.util.math.AABB;
-import engine.strata.core.world.World;
+import engine.strata.common.util.math.AABB;
+import engine.strata.common.world.World;
 
 import java.util.List;
 

@@ -5,11 +5,12 @@ import engine.helios.physics.creation.PhysicsCreation;
 import engine.helios.physics.dynamic.DynamicBody;
 import engine.helios.physics.dynamic.DynamicBodyManager;
 import engine.helios.physics.dynamic.PlayerManipulator;
-import engine.strata.core.item.ItemStack;
+import engine.helios.physics.entity.EntityBody;
+import engine.strata.common.item.ItemStack;
 import java.util.List;
-import engine.strata.core.util.BlockPos;
-import engine.strata.core.util.CoreLogger;
-import engine.strata.core.world.World;
+import engine.strata.common.util.BlockPos;
+import engine.strata.common.util.CoreLogger;
+import engine.strata.common.world.World;
 import org.apache.logging.log4j.Logger;
 
 // ===============================================================
@@ -54,7 +55,7 @@ public final class PhysicsManager {
 
     public PhysicsManager(World world) {
         this.physicsWorld = new PhysicsWorld(world);
-        LOG.info("[PhysicsManager] - Init - Custom physics manager ready");
+        LOG.info("Custom physics manager ready");
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -67,6 +68,47 @@ public final class PhysicsManager {
      */
     public void tick() {
         physicsWorld.step();
+    }
+
+    /**
+     * Advances one registered entity, and nothing else, by one fixed tick.
+     *
+     * <p>The client's path: it predicts the player whose input it holds and is told
+     * where everything else is. See {@link PhysicsWorld#stepBody} for why stepping the
+     * rest on a mirror is not merely wasted work but an active disagreement.
+     *
+     * @param entity the entity to step.
+     * @return {@code true} if it had a body to step.
+     */
+    public boolean tickBody(RigidBody entity) {
+        EntityBody body = physicsWorld.bodyOf(entity);
+        if (body == null) {
+            return false;
+        }
+        physicsWorld.stepBody(body);
+        return true;
+    }
+
+    /**
+     * Drops cached block shapes outside the last window set.
+     *
+     * <p>For a caller that steps bodies one at a time with {@link #tickBody}: run it
+     * once per tick, not once per step. {@link #tick()} does its own.
+     */
+    public void trimBlockCache() {
+        physicsWorld.trimBlockCache();
+    }
+
+    /**
+     * Finds the physics body driving an entity, for a caller that needs to read or
+     * overwrite its state directly — reconciliation, which compares against the
+     * body's velocity and snaps it.
+     *
+     * @param entity the entity bridge to look up.
+     * @return its body, or {@code null} if it was never registered.
+     */
+    public EntityBody bodyOf(RigidBody entity) {
+        return physicsWorld.bodyOf(entity);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -85,7 +127,7 @@ public final class PhysicsManager {
             return;
         }
         physicsWorld.addEntity(entity);
-        LOG.debug("[PhysicsManager] - Register - Entity body added");
+        LOG.debug("Entity body added");
     }
 
     /**
@@ -98,7 +140,7 @@ public final class PhysicsManager {
             return;
         }
         physicsWorld.removeEntity(entity);
-        LOG.debug("[PhysicsManager] - Unregister - Entity body removed");
+        LOG.debug("Entity body removed");
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -188,11 +230,11 @@ public final class PhysicsManager {
     /** Releases all physics resources. Called when the world is unloaded. */
     public void shutdown() {
         physicsWorld.shutdown();
-        LOG.info("[PhysicsManager] - Shutdown - Physics manager released");
+        LOG.info("Physics manager released");
     }
 
     /** @return all active entity physics bodies — used by the debug renderer. */
-    public java.util.List<engine.helios.physics.entity.EntityBody> getEntityBodies() {
+    public List<EntityBody> getEntityBodies() {
         return physicsWorld.getEntityBodies();
     }
 
