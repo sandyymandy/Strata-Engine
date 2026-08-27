@@ -252,9 +252,9 @@ public final class PlayerSession implements ServerContext {
     private void scanSurroundings() {
         ChunkManager chunks = world.getChunkManager();
         Vec3d pos = player.getPosition();
-        int cx = Math.floorDiv((int) Math.floor(pos.getX()), Chunk.SIZE);
-        int cy = Math.floorDiv((int) Math.floor(pos.getY()), Chunk.SIZE);
-        int cz = Math.floorDiv((int) Math.floor(pos.getZ()), Chunk.SIZE);
+        int cx = ChunkPos.worldToChunk(pos.getX());
+        int cy = ChunkPos.worldToChunk(pos.getY());
+        int cz = ChunkPos.worldToChunk(pos.getZ());
         /*
          * As far as the volume reaches, not as far as the render distance: the two differ
          * once the volume is snapped to the section grid, and a box built from the render
@@ -343,9 +343,9 @@ public final class PlayerSession implements ServerContext {
     private void scanIfMoved() {
         Vec3d pos = player.getPosition();
         long here = ChunkPos.pack(
-                Math.floorDiv((int) Math.floor(pos.getX()), Chunk.SIZE),
-                Math.floorDiv((int) Math.floor(pos.getY()), Chunk.SIZE),
-                Math.floorDiv((int) Math.floor(pos.getZ()), Chunk.SIZE));
+                ChunkPos.worldToChunk(pos.getX()),
+                ChunkPos.worldToChunk(pos.getY()),
+                ChunkPos.worldToChunk(pos.getZ()));
         if (here == lastScanChunk) {
             return;
         }
@@ -392,9 +392,9 @@ public final class PlayerSession implements ServerContext {
     /** Squared chunk distance from this player, for ordering what to send first. */
     private long distanceSquared(long key) {
         Vec3d pos = player.getPosition();
-        long dx = ChunkPos.unpackX(key) - Math.floorDiv((int) Math.floor(pos.getX()), Chunk.SIZE);
-        long dy = ChunkPos.unpackY(key) - Math.floorDiv((int) Math.floor(pos.getY()), Chunk.SIZE);
-        long dz = ChunkPos.unpackZ(key) - Math.floorDiv((int) Math.floor(pos.getZ()), Chunk.SIZE);
+        long dx = ChunkPos.unpackX(key) - ChunkPos.worldToChunk(pos.getX());
+        long dy = ChunkPos.unpackY(key) - ChunkPos.worldToChunk(pos.getY());
+        long dz = ChunkPos.unpackZ(key) - ChunkPos.worldToChunk(pos.getZ());
         return dx * dx + dy * dy + dz * dz;
     }
 
@@ -610,9 +610,9 @@ public final class PlayerSession implements ServerContext {
     private boolean canSee(ServerPlayerEntity other) {
         Vec3d pos = other.getPosition();
         return world.getChunkManager().isWithinRenderVolumeOf(
-                Math.floorDiv((int) Math.floor(pos.getX()), Chunk.SIZE),
-                Math.floorDiv((int) Math.floor(pos.getY()), Chunk.SIZE),
-                Math.floorDiv((int) Math.floor(pos.getZ()), Chunk.SIZE),
+                ChunkPos.worldToChunk(pos.getX()),
+                ChunkPos.worldToChunk(pos.getY()),
+                ChunkPos.worldToChunk(pos.getZ()),
                 player.getPosition().getX(), player.getPosition().getY(),
                 player.getPosition().getZ());
     }

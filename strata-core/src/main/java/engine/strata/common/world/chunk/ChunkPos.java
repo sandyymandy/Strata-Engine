@@ -20,6 +20,30 @@ package engine.strata.common.world.chunk;
  */
 public record ChunkPos(int x, int y, int z) {
 
+    /**
+     * world-space cord
+     */
+    public static int worldToChunk(double worldCoordinate) {
+        return blockToChunk((int) Math.floor(worldCoordinate));
+    }
+
+    /** Returns the chunk containing an integer block coordinate. */
+    public static int blockToChunk(int blockCoordinate) {
+        return Math.floorDiv(blockCoordinate, Chunk.SIZE);
+    }
+
+    /**
+     * block's cordinate in chunk-space
+     */
+    public static int blockToLocal(int blockCoordinate) {
+        return Math.floorMod(blockCoordinate, Chunk.SIZE);
+    }
+
+    /** chunk's offset to block in world-space? Is this useful?*/
+    public static int chunkToBlock(int chunkCoordinate) {
+        return chunkCoordinate * Chunk.SIZE;
+    }
+
     // ===============================================================
     // Packed Keys
     // ===============================================================
@@ -69,13 +93,6 @@ public record ChunkPos(int x, int y, int z) {
      */
     private static int signExtend21(int value) {
         return (value & 0x100000) != 0 ? (value | ~0x1FFFFF) : value;
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof ChunkPos(int x1, int y1, int z1))) return false;
-        return x == x1 && y == y1 && z == z1;
     }
 
     @Override

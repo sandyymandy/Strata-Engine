@@ -11,8 +11,6 @@ public class Vec3d {
     private double y;
     private double z;
 
-    public static Vec3d ZERO = new Vec3d(0,0,0);
-
     public Vec3d(double x, double y, double z) {
         this.x = x;
         this.y = y;
@@ -71,7 +69,7 @@ public class Vec3d {
 
     public Vec3d normalize() {
         double d = sqrt(this.x * this.x + this.y * this.y + this.z * this.z);
-        return d < 1.0E-5F ? ZERO : new Vec3d(this.x / d, this.y / d, this.z / d);
+        return d < 1.0E-5F ? new Vec3d() : new Vec3d(this.x / d, this.y / d, this.z / d);
     }
 
     public double dotProduct(Vec3d vec) {
@@ -86,8 +84,8 @@ public class Vec3d {
         return this.add(vec.x, vec.y, vec.z);
     }
 
-    public void add(Vector3d vec) {
-        this.add(vec.x, vec.y, vec.z);
+    public Vec3d add(Vector3d vec) {
+        return this.add(vec.x, vec.y, vec.z);
     }
 
     public Vec3d add(double value) {
@@ -119,7 +117,9 @@ public class Vec3d {
     }
 
     public Vec3d rotate(Quaternionf quat) {
-        return new Vec3d(quat.transform(toVector3d(), toVector3d()));
+        Vector3d rotated = toVector3d();
+        quat.transform(rotated);
+        return new Vec3d(rotated);
     }
 
     @Override

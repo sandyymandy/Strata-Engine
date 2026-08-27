@@ -11,8 +11,6 @@ public class Vec3f {
     private float y;
     private float z;
 
-    public static Vec3f ZERO = new Vec3f(0,0,0);
-
     public Vec3f(float x, float y, float z) {
         this.x = x;
         this.y = y;
@@ -71,7 +69,7 @@ public class Vec3f {
 
     public Vec3f normalize() {
         float d = (float) sqrt(this.x * this.x + this.y * this.y + this.z * this.z);
-        return d < 1.0E-5F ? ZERO : new Vec3f(this.x / d, this.y / d, this.z / d);
+        return d < 1.0E-5F ? new Vec3f() : new Vec3f(this.x / d, this.y / d, this.z / d);
     }
 
     public float dotProduct(Vec3f vec) {
@@ -115,7 +113,9 @@ public class Vec3f {
     }
 
     public Vec3f rotate(Quaternionf quat) {
-        return new Vec3f(quat.transform(toVector3d(), toVector3d()));
+        Vector3f rotated = toVector3f();
+        quat.transform(rotated);
+        return new Vec3f(rotated);
     }
 
     @Override

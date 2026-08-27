@@ -14,7 +14,6 @@ import engine.strata.common.util.Vec3d;
 import engine.strata.common.world.block.Block;
 import engine.strata.common.world.block.BlockState;
 import engine.strata.common.world.chunk.ChunkManager;
-import engine.strata.common.world.chunk.Chunk;
 import engine.strata.common.world.chunk.ChunkPos;
 import org.apache.logging.log4j.Logger;
 
@@ -242,9 +241,9 @@ public abstract class World implements PersistentDataHolder {
             centres.add(pos);
 
             long[] last = lastStreamedChunk.get(entity);
-            long cx = Math.floorDiv((int) Math.floor(pos.getX()), Chunk.SIZE);
-            long cy = Math.floorDiv((int) Math.floor(pos.getY()), Chunk.SIZE);
-            long cz = Math.floorDiv((int) Math.floor(pos.getZ()), Chunk.SIZE);
+            long cx = ChunkPos.worldToChunk(pos.getX());
+            long cy = ChunkPos.worldToChunk(pos.getY());
+            long cz = ChunkPos.worldToChunk(pos.getZ());
             if (last == null
                     || Math.abs(cx - last[0]) >= CHUNK_UPDATE_THRESHOLD
                     || Math.abs(cy - last[1]) >= CHUNK_UPDATE_THRESHOLD
@@ -272,9 +271,9 @@ public abstract class World implements PersistentDataHolder {
             if (entity instanceof PlayerEntity) {
                 Vec3d pos = entity.getPosition();
                 lastStreamedChunk.put(entity, new long[] {
-                        Math.floorDiv((int) Math.floor(pos.getX()), Chunk.SIZE),
-                        Math.floorDiv((int) Math.floor(pos.getY()), Chunk.SIZE),
-                        Math.floorDiv((int) Math.floor(pos.getZ()), Chunk.SIZE)});
+                        ChunkPos.worldToChunk(pos.getX()),
+                        ChunkPos.worldToChunk(pos.getY()),
+                        ChunkPos.worldToChunk(pos.getZ())});
             }
         }
 

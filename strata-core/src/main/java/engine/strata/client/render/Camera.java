@@ -1,17 +1,21 @@
 package engine.strata.client.render;
 
-import engine.strata.common.util.math.AABB;
-import engine.strata.common.util.math.BlockRaycast;
+import org.joml.Matrix4f;
+import org.joml.Quaterniondc;
+import org.joml.Quaternionf;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+
 import engine.helios.rendering.backend.RenderSurface;
 import engine.strata.client.StrataClient;
 import engine.strata.client.render.entity.CameraAttachment;
 import engine.strata.client.render.entity.model.EntityRig;
 import engine.strata.common.entity.Entity;
 import engine.strata.common.util.Vec3d;
+import engine.strata.common.util.math.AABB;
+import engine.strata.common.util.math.BlockRaycast;
 import engine.strata.common.world.World;
-import org.joml.*;
-
-import java.lang.Math;
 
 // ===============================================================
 // Camera

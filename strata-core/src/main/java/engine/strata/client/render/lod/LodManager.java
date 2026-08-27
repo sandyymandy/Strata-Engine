@@ -9,7 +9,7 @@ import engine.strata.client.render.chunk.ChunkRenderer;
 import engine.strata.client.render.mesh.LodSectionMesher;
 import engine.strata.common.network.context.LodSink;
 import engine.strata.common.util.CoreLogger;
-import engine.strata.common.world.chunk.Chunk;
+import engine.strata.common.world.chunk.ChunkPos;
 import engine.strata.common.world.chunk.SectionPos;
 import org.apache.logging.log4j.Logger;
 
@@ -263,9 +263,9 @@ public final class LodManager implements LodSink {
             return;
         }
 
-        int ccx = Math.floorDiv((int) Math.floor(camX), Chunk.SIZE);
-        int ccy = Math.floorDiv((int) Math.floor(camY), Chunk.SIZE);
-        int ccz = Math.floorDiv((int) Math.floor(camZ), Chunk.SIZE);
+        int ccx = ChunkPos.worldToChunk(camX);
+        int ccy = ChunkPos.worldToChunk(camY);
+        int ccz = ChunkPos.worldToChunk(camZ);
 
         /*
          * Aligned subtractive tiling. Each level owns a Chebyshev shell of chunk radii

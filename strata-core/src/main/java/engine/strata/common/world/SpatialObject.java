@@ -6,8 +6,6 @@ import engine.strata.common.util.Vec3f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import static engine.strata.common.util.math.Math.toRadians;
-
 /**
  * The base class for any physical object in the 3D world.
  * Handles Position, Rotation and Scale.
@@ -36,7 +34,7 @@ public abstract class SpatialObject {
     }
 
     public void move(float dx, float dy, float dz) {
-        this.getPosition().add(dx, dy, dz);
+        this.getPosition().set(this.getPosition().add(dx, dy, dz));
     }
 
     /**
@@ -58,7 +56,10 @@ public abstract class SpatialObject {
      * Sets rotation from Euler angles in Degrees (helper).
      */
     public void setRotationDegrees(float x, float y, float z) {
-        this.getRotation().rotationXYZ(toRadians(x), toRadians(y), toRadians(z));
+        this.getRotation().rotationXYZ(
+                (float) Math.toRadians(x),
+                (float) Math.toRadians(y),
+                (float) Math.toRadians(z));
     }
 
     /**
@@ -72,7 +73,10 @@ public abstract class SpatialObject {
      * Rotates by Euler angles in degrees (adds to current rotation).
      */
     public void rotateDegrees(float x, float y, float z) {
-        this.getRotation().rotateXYZ(toRadians(x), toRadians(y), toRadians(z));
+        this.getRotation().rotateXYZ(
+                (float) Math.toRadians(x),
+                (float) Math.toRadians(y),
+                (float) Math.toRadians(z));
     }
 
     /**

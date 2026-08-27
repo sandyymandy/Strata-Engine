@@ -1,7 +1,6 @@
 package engine.strata.common.util;
 
-import engine.strata.common.util.math.Math;
-import engine.strata.common.world.chunk.Chunk;
+import engine.strata.common.world.chunk.ChunkPos;
 
 /**
  * Represents a block position in world space.
@@ -118,42 +117,42 @@ public class BlockPos {
      * Gets the chunk X coordinate this block is in.
      */
     public int getChunkX() {
-        return Math.floorDiv(x, Chunk.SIZE);
+        return ChunkPos.blockToChunk(x);
     }
 
     /**
      * Gets the chunk Y coordinate this block is in.
      */
     public int getChunkY() {
-        return Math.floorDiv(y, Chunk.SIZE);
+        return ChunkPos.blockToChunk(y);
     }
 
     /**
      * Gets the chunk Z coordinate this block is in.
      */
     public int getChunkZ() {
-        return Math.floorDiv(z, Chunk.SIZE);
+        return ChunkPos.blockToChunk(z);
     }
 
     /**
      * Gets the local X coordinate within the chunk (0-31).
      */
     public int getLocalX() {
-        return Math.floorMod(x, Chunk.SIZE);
+        return ChunkPos.blockToLocal(x);
     }
 
     /**
      * Gets the local Y coordinate within the chunk (0-31).
      */
     public int getLocalY() {
-        return Math.floorMod(y, Chunk.SIZE);
+        return ChunkPos.blockToLocal(y);
     }
 
     /**
      * Gets the local Z coordinate within the chunk (0-31).
      */
     public int getLocalZ() {
-        return Math.floorMod(z, Chunk.SIZE);
+        return ChunkPos.blockToLocal(z);
     }
 
     // ==================== Distance Calculations ====================
@@ -319,15 +318,15 @@ public class BlockPos {
         }
 
         public Direction getOpposite() {
-            switch (this) {
-                case DOWN: return UP;
-                case UP: return DOWN;
-                case NORTH: return SOUTH;
-                case SOUTH: return NORTH;
-                case WEST: return EAST;
-                case EAST: return WEST;
-                default: return this;
-            }
+            return switch (this) {
+                case DOWN -> UP;
+                case UP -> DOWN;
+                case NORTH -> SOUTH;
+                case SOUTH -> NORTH;
+                case WEST -> EAST;
+                case EAST -> WEST;
+                default -> this;
+            };
         }
     }
 }
