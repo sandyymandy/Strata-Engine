@@ -65,7 +65,6 @@ import engine.strata.common.world.block.Block;
 import engine.strata.common.world.block.BlockMaterial;
 import engine.strata.common.world.block.BlockState;
 import engine.strata.common.world.block.model.BlockModelLoader;
-import engine.strata.common.world.chunk.Chunk;
 import engine.strata.common.world.chunk.ChunkPos;
 import engine.strata.server.IntegratedServer;
 import engine.strata.server.ServerConfig;
@@ -646,16 +645,15 @@ public final class StrataClient {
             return;
         }
         Vec3d pos = player.getPosition();
-        mesher.setCenter(chunkOf(pos.getX()), chunkOf(pos.getY()), chunkOf(pos.getZ()));
+        mesher.setCenter(
+                ChunkPos.worldToChunk(pos.getX()),
+                ChunkPos.worldToChunk(pos.getY()),
+                ChunkPos.worldToChunk(pos.getZ()));
 
         ChunkPos stale;
         while ((stale = world.getChunkManager().pollRemesh()) != null) {
             mesher.requestMesh(stale);
         }
-    }
-
-    private static int chunkOf(double worldCoordinate) {
-        return Math.floorDiv((int) Math.floor(worldCoordinate), Chunk.SIZE);
     }
 
     private void drawFrame(float partialTicks, float deltaSeconds) {

@@ -1,22 +1,21 @@
 package engine.strata.common.entity;
 
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.joml.Quaternionf;
+
 import engine.helios.physics.RigidBody;
 import engine.strata.api.data.DataContainer;
 import engine.strata.api.data.PersistentDataHolder;
 import engine.strata.api.registry.Identifier;
 import engine.strata.common.entity.util.EntityKey;
 import engine.strata.common.util.Gender;
-import engine.strata.common.util.Transform;
 import engine.strata.common.util.ServerTick;
+import engine.strata.common.util.Transform;
 import engine.strata.common.util.Vec3d;
 import engine.strata.common.util.math.Random;
 import engine.strata.common.world.World;
-import org.joml.Quaternionf;
-
-import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static engine.strata.common.util.math.Math.toRadians;
 
 /**
  * The base of every world object: a positioned, orientable thing that ticks. It carries a
@@ -136,7 +135,7 @@ public abstract class Entity extends RigidBody
     public Entity(EntityKey<?> key, World world) {
         this.key = key;
         this.world = world;
-        this.transform.getPosition().set(Vec3d.ZERO);
+        this.transform.getPosition().set(0.0, 0.0, 0.0);
         this.entityId = key.getEntityId();
 
         this.supportsGenders = key.supportsGenders();
@@ -346,9 +345,9 @@ public abstract class Entity extends RigidBody
 
     public void setModelRotationDegrees(float yaw, float pitch, float roll) {
         modelTransform.getRotation().rotationZYX(
-                toRadians(roll),
-                toRadians(pitch),
-                toRadians(yaw)
+                (float) Math.toRadians(roll),
+                (float) Math.toRadians(pitch),
+                (float) Math.toRadians(yaw)
         );
     }
 

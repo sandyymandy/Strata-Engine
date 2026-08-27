@@ -131,11 +131,11 @@ public final class ChunkManager {
     // ===============================================================
 
     public Chunk getChunk(int chunkX, int chunkY, int chunkZ) {
-        return chunkCache.get(packChunkKey(chunkX, chunkY, chunkZ));
+        return chunkCache.get(ChunkPos.pack(chunkX, chunkY, chunkZ));
     }
 
     public Chunk getOrCreateChunk(int chunkX, int chunkY, int chunkZ) {
-        long key = packChunkKey(chunkX, chunkY, chunkZ);
+        long key = ChunkPos.pack(chunkX, chunkY, chunkZ);
         return chunkCache.computeIfAbsent(key, k -> {
             Chunk chunk = new Chunk(chunkX, chunkY, chunkZ);
             addChunkToRegion(chunk);
@@ -160,9 +160,9 @@ public final class ChunkManager {
     }
 
     public boolean isChunkLoadedAtWorldPos(double worldX, double worldY, double worldZ) {
-        int chunkX = Math.floorDiv((int) Math.floor(worldX), Chunk.SIZE);
-        int chunkY = Math.floorDiv((int) Math.floor(worldY), Chunk.SIZE);
-        int chunkZ = Math.floorDiv((int) Math.floor(worldZ), Chunk.SIZE);
+        int chunkX = ChunkPos.worldToChunk(worldX);
+        int chunkY = ChunkPos.worldToChunk(worldY);
+        int chunkZ = ChunkPos.worldToChunk(worldZ);
         return isChunkLoaded(chunkX, chunkY, chunkZ);
     }
 
@@ -171,7 +171,7 @@ public final class ChunkManager {
      * simply holds no blocks, so the streaming loop must not request it again.
      */
     public boolean isChunkLoaded(int chunkX, int chunkY, int chunkZ) {
-        if (emptyChunks.contains(packChunkKey(chunkX, chunkY, chunkZ))) {
+        if (emptyChunks.contains(ChunkPos.pack(chunkX, chunkY, chunkZ))) {
             return true;
         }
         Chunk chunk = getChunk(chunkX, chunkY, chunkZ);
@@ -179,9 +179,9 @@ public final class ChunkManager {
     }
 
     public Chunk getChunkAtWorldPos(double worldX, double worldY, double worldZ) {
-        int chunkX = Math.floorDiv((int) Math.floor(worldX), Chunk.SIZE);
-        int chunkY = Math.floorDiv((int) Math.floor(worldY), Chunk.SIZE);
-        int chunkZ = Math.floorDiv((int) Math.floor(worldZ), Chunk.SIZE);
+        int chunkX = ChunkPos.worldToChunk(worldX);
+        int chunkY = ChunkPos.worldToChunk(worldY);
+        int chunkZ = ChunkPos.worldToChunk(worldZ);
         return getChunk(chunkX, chunkY, chunkZ);
     }
 
@@ -203,7 +203,7 @@ public final class ChunkManager {
         int chunkZ = Math.floorDiv(worldZ, Chunk.SIZE);
         Chunk chunk = getOrCreateChunk(chunkX, chunkY, chunkZ);
 
-        emptyChunks.remove(packChunkKey(chunkX, chunkY, chunkZ));
+        emptyChunks.remove(ChunkPos.pack(chunkX, chunkY, chunkZ));
         if (!chunk.isGenerated()) {
             chunk.setGenerated(true);
         }
@@ -242,7 +242,7 @@ public final class ChunkManager {
          * only a key, and one created on demand here starts un-generated - either way
          * the mesher skips it, so the edit would have collision but never render.
          */
-        emptyChunks.remove(packChunkKey(chunkX, chunkY, chunkZ));
+        emptyChunks.remove(ChunkPos.pack(chunkX, chunkY, chunkZ));
         if (!chunk.isGenerated()) {
             chunk.setGenerated(true);
         }
@@ -267,7 +267,7 @@ public final class ChunkManager {
 
     /** Idempotent: a chunk already pending is not enqueued again. */
     public void enqueueRemesh(int chunkX, int chunkY, int chunkZ) {
-        long key = packChunkKey(chunkX, chunkY, chunkZ);
+        long key = ChunkPos.pack(chunkX, chunkY, chunkZ);
         if (remeshQueued.add(key)) {
             remeshQueue.offer(key);
         }
@@ -280,7 +280,7 @@ public final class ChunkManager {
             return null;
         }
         remeshQueued.remove(key);
-        return new ChunkPos(unpackX(key), unpackY(key), unpackZ(key));
+        return new ChunkPos(ChunkPos.unpackX(key), ChunkPos.unpackY(key), ChunkPos.unpackZ(key));
     }
 
     // ===============================================================
@@ -316,9 +316,9 @@ public final class ChunkManager {
         long best = Long.MAX_VALUE;
         for (Vec3d centre : centres) {
             long d = squaredDistance(pos,
-                    Math.floorDiv((int) Math.floor(centre.getX()), Chunk.SIZE),
-                    Math.floorDiv((int) Math.floor(centre.getY()), Chunk.SIZE),
-                    Math.floorDiv((int) Math.floor(centre.getZ()), Chunk.SIZE));
+                    ChunkPos.worldToChunk(centre.getX()),
+                    ChunkPos.worldToChunk(centre.getY()),
+                    ChunkPos.worldToChunk(centre.getZ()));
             best = Math.min(best, d);
         }
         return best;
@@ -347,8 +347,10 @@ public final class ChunkManager {
             }
         }
         for (long key : emptyChunks) {
-            if (outsideEveryBuffer(unpackX(key), unpackY(key), unpackZ(key), centres, h, v)) {
-                toUnload.add(new ChunkPos(unpackX(key), unpackY(key), unpackZ(key)));
+            if (outsideEveryBuffer(ChunkPos.unpackX(key), ChunkPos.unpackY(key),
+                    ChunkPos.unpackZ(key), centres, h, v)) {
+                toUnload.add(new ChunkPos(ChunkPos.unpackX(key), ChunkPos.unpackY(key),
+                        ChunkPos.unpackZ(key)));
             }
         }
         return toUnload;
@@ -357,9 +359,9 @@ public final class ChunkManager {
     private boolean outsideEveryBuffer(int chunkX, int chunkY, int chunkZ,
                                        List<Vec3d> centres, int h, int v) {
         for (Vec3d centre : centres) {
-            int cx = Math.floorDiv((int) Math.floor(centre.getX()), Chunk.SIZE);
-            int cy = Math.floorDiv((int) Math.floor(centre.getY()), Chunk.SIZE);
-            int cz = Math.floorDiv((int) Math.floor(centre.getZ()), Chunk.SIZE);
+            int cx = ChunkPos.worldToChunk(centre.getX());
+            int cy = ChunkPos.worldToChunk(centre.getY());
+            int cz = ChunkPos.worldToChunk(centre.getZ());
             if (!isOutsideBuffer(chunkX, chunkY, chunkZ, cx, cy, cz, h, v)) {
                 return false;
             }
@@ -370,9 +372,9 @@ public final class ChunkManager {
     /** Positions inside the render volume that are not loaded, ordered nearest-first. */
     public List<ChunkPos> getChunksToLoad(double centerX, double centerY, double centerZ) {
         List<ChunkPos> chunks = new ArrayList<>();
-        int cx = Math.floorDiv((int) Math.floor(centerX), Chunk.SIZE);
-        int cy = Math.floorDiv((int) Math.floor(centerY), Chunk.SIZE);
-        int cz = Math.floorDiv((int) Math.floor(centerZ), Chunk.SIZE);
+        int cx = ChunkPos.worldToChunk(centerX);
+        int cy = ChunkPos.worldToChunk(centerY);
+        int cz = ChunkPos.worldToChunk(centerZ);
 
         int h = horizontalRenderDistance;
         int v = verticalRenderDistance;
@@ -395,9 +397,9 @@ public final class ChunkManager {
     /** Chunks beyond the render volume plus a few of hysteresis on each axis. */
     public List<ChunkPos> getChunksToUnload(double centerX, double centerY, double centerZ) {
         List<ChunkPos> toUnload = new ArrayList<>();
-        int cx = Math.floorDiv((int) Math.floor(centerX), Chunk.SIZE);
-        int cy = Math.floorDiv((int) Math.floor(centerY), Chunk.SIZE);
-        int cz = Math.floorDiv((int) Math.floor(centerZ), Chunk.SIZE);
+        int cx = ChunkPos.worldToChunk(centerX);
+        int cy = ChunkPos.worldToChunk(centerY);
+        int cz = ChunkPos.worldToChunk(centerZ);
 
         int h = horizontalRenderDistance + 4;
         int v = verticalRenderDistance + 4;
@@ -411,9 +413,9 @@ public final class ChunkManager {
 
         /* Pruned on the same schedule so the key set does not grow without bound. */
         for (long key : emptyChunks) {
-            int ex = unpackX(key);
-            int ey = unpackY(key);
-            int ez = unpackZ(key);
+            int ex = ChunkPos.unpackX(key);
+            int ey = ChunkPos.unpackY(key);
+            int ez = ChunkPos.unpackZ(key);
             if (isOutsideBuffer(ex, ey, ez, cx, cy, cz, h, v)) {
                 toUnload.add(new ChunkPos(ex, ey, ez));
             }
@@ -524,7 +526,7 @@ public final class ChunkManager {
     }
 
     public synchronized void removeChunk(int chunkX, int chunkY, int chunkZ) {
-        long key = packChunkKey(chunkX, chunkY, chunkZ);
+        long key = ChunkPos.pack(chunkX, chunkY, chunkZ);
 
         /* Forget the empty marker, or revisiting is skipped as still-loaded. */
         emptyChunks.remove(key);
@@ -548,7 +550,7 @@ public final class ChunkManager {
      * allocated one and keeping only the key.
      */
     public synchronized void markChunkEmpty(int chunkX, int chunkY, int chunkZ) {
-        long key = packChunkKey(chunkX, chunkY, chunkZ);
+        long key = ChunkPos.pack(chunkX, chunkY, chunkZ);
         Chunk chunk = chunkCache.remove(key);
         if (chunk != null) {
             saveIfDirty(chunk);
@@ -697,9 +699,9 @@ public final class ChunkManager {
     public boolean isWithinRenderVolumeOf(int chunkX, int chunkY, int chunkZ,
                                           double centerX, double centerY, double centerZ) {
         return isWithinRenderVolume(chunkX, chunkY, chunkZ,
-                Math.floorDiv((int) Math.floor(centerX), Chunk.SIZE),
-                Math.floorDiv((int) Math.floor(centerY), Chunk.SIZE),
-                Math.floorDiv((int) Math.floor(centerZ), Chunk.SIZE));
+                ChunkPos.worldToChunk(centerX),
+                ChunkPos.worldToChunk(centerY),
+                ChunkPos.worldToChunk(centerZ));
     }
 
     /**
@@ -718,7 +720,7 @@ public final class ChunkManager {
     }
 
     public boolean isEmptyChunk(int chunkX, int chunkY, int chunkZ) {
-        return emptyChunks.contains(packChunkKey(chunkX, chunkY, chunkZ));
+        return emptyChunks.contains(ChunkPos.pack(chunkX, chunkY, chunkZ));
     }
 
     /**
@@ -820,26 +822,10 @@ public final class ChunkManager {
     // Key packing
     // ===============================================================
 
-    /** 21 bits per axis, matching {@link ChunkPos}. */
-    private static long packChunkKey(int chunkX, int chunkY, int chunkZ) {
-        return ChunkPos.pack(chunkX, chunkY, chunkZ);
-    }
-
     private static long packRegionKey(int regionX, int regionY, int regionZ) {
         return ((regionX & 0x1FFFFFL) << 42)
                 | ((regionY & 0x1FFFFFL) << 21)
                 | (regionZ & 0x1FFFFFL);
     }
 
-    private static int unpackX(long key) {
-        return ChunkPos.unpackX(key);
-    }
-
-    private static int unpackY(long key) {
-        return ChunkPos.unpackY(key);
-    }
-
-    private static int unpackZ(long key) {
-        return ChunkPos.unpackZ(key);
-    }
 }

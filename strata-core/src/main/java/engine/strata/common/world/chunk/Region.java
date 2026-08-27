@@ -60,7 +60,7 @@ public class Region {
      * Adds a chunk to this region.
      */
     public void addChunk(Chunk chunk) {
-        long key = packChunkKey(chunk.getChunkX(), chunk.getChunkY(), chunk.getChunkZ());
+        long key = ChunkPos.pack(chunk.getChunkX(), chunk.getChunkY(), chunk.getChunkZ());
         chunks.put(key, chunk);
     }
 
@@ -68,7 +68,7 @@ public class Region {
      * Removes a chunk from this region.
      */
     public void removeChunk(int chunkX, int chunkY, int chunkZ) {
-        long key = packChunkKey(chunkX, chunkY, chunkZ);
+        long key = ChunkPos.pack(chunkX, chunkY, chunkZ);
         chunks.remove(key);
     }
 
@@ -76,7 +76,7 @@ public class Region {
      * Gets a chunk from this region.
      */
     public Chunk getChunk(int chunkX, int chunkY, int chunkZ) {
-        long key = packChunkKey(chunkX, chunkY, chunkZ);
+        long key = ChunkPos.pack(chunkX, chunkY, chunkZ);
         return chunks.get(key);
     }
 
@@ -134,16 +134,6 @@ public class Region {
      */
     public float[] getBoundingSphere() {
         return new float[] { centerX, centerY, centerZ, radius };
-    }
-
-    /**
-     * Packs 3D chunk coordinates into a single long for use as a map key,
-     * allocating 21 bits per axis to match the engine-wide lock-free cache key.
-     */
-    private static long packChunkKey(int chunkX, int chunkY, int chunkZ) {
-        return ((chunkX & 0x1FFFFFL) << 42)
-                | ((chunkY & 0x1FFFFFL) << 21)
-                | (chunkZ & 0x1FFFFFL);
     }
 
     /**
