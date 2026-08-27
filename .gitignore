@@ -11,7 +11,8 @@
 /.gradle/
 /.idea/
 /AI info/voxy/
-
+/.vscode/
+/.mixin.out/
 # Ad-hoc runDev capture logs
 rundev-*.log
 
